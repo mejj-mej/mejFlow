@@ -8,11 +8,11 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 
 | Item | State (2026-12-31) |
 |---|---|
-| Local branch | `feature/bdo-quick-notes`, created from `origin/main` @ `9da63c1`. Committed and pushed 2026-12-31, **not merged**. |
+| Local branch | `feature/bdo-quick-notes`, created from `origin/main` @ `9da63c1`. BDO version and the other-banks work both pushed 2026-12-31. **Not merged.** |
 | Pull requests | #1, #2 and #3 are merged into `origin/main` (checked 2026-12-31). The old branches `style/auth-email-placeholder` and `style/background-gradient` can be deleted. |
 | Remote | `origin` = github.com/mejj-mej/finflow, now renamed to github.com/mejj-mej/mejFlow (GitHub redirects the old address) |
 | Supabase | Project `syvvocztwlvdiyzgwtxq` **ACTIVE_HEALTHY** (checked 2026-12-06). Free plan: it may pause again after inactivity. |
-| Tests | `npm test` 78/78 · `npm run test:db` 12/12 · `test:ui` pass · `test:warranty-ui` 13/13 · `test:notes-ui` 12/12 · build passes (2026-12-31) · `npm audit` 0 vulnerabilities (2026-11-21) |
+| Tests | `npm test` 83/83 · `npm run test:db` 12/12 · `test:ui` pass · `test:warranty-ui` 13/13 · `test:notes-ui` 15/15 · build passes (2026-12-31) · `npm audit` 0 vulnerabilities (2026-11-21) |
 | Not run | Live authenticated tests (sign-up, two-account CRUD and Storage) |
 
 ## Blockers
@@ -27,6 +27,11 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
   - [x] Note box, BDO reader, note matching, "What were these?" questions, balance check, budgets screen, daily chart, repeating payments, undo
   - [x] Payment method dropdown (was planned; old free-text values are kept)
   - [ ] **Not verified:** real BDO text, a signed-in Supabase account, a real phone
+- [x] **Other banks and e-wallets** (owner request 2026-12-31): GCash, Maya, BPI, Metrobank, UnionBank. Checked with invented messages only.
+  - [x] BDO page is now **Accounts**; each line shows its account, and the owner can change it
+  - [x] A balance check per account; transfers between own accounts are noted, not counted
+  - [x] Notes can name an account ("lunch gcash") and wait for its line
+  - [ ] **Not verified:** real messages from any of these, a signed-in account, a real phone
 
 - [x] **Password policy (Option B + C docs) — done 2026-11-21, committed as `5d6ec50`, merged into `main` and pushed to `origin/main`.** Owner set Supabase to min 10 chars + lowercase, uppercase and digits.
   - [x] `src/password.js` (single source of the rule) + sign-up validation in `src/main.jsx` (sign-in unchanged at 6)
@@ -45,9 +50,9 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 
 ## Next session: start here
 
-1. **Try it with real BDO text.** The reader was built without an official BDO sample. If a line is missed or read wrong, add its shape (with fake names and numbers) to `tests/bdo.test.js`, then fix `src/bdo-parser.js`.
+1. **Try it with real bank text.** The reader was built without official samples from any bank or e-wallet. If a line is missed or read wrong, add its shape (with fake names and numbers) to `tests/bank.test.js`, then fix `src/bank-parser.js` (or `src/accounts.js` if the account was wrong).
 2. **Merge** `feature/bdo-quick-notes` into `main`: open the PR on GitHub, or ask Claude to merge it.
-3. Then decide on: a small Supabase table so waiting notes and the balance check follow the account to other devices (needs a migration), and forwarding BDO alerts from the phone automatically (needs hosting and an Edge Function).
+3. Then decide on: a small Supabase table so waiting notes, balance checks and own transfers follow the account to other devices (needs a migration), and forwarding bank alerts from the phone automatically (needs hosting and an Edge Function).
 
 ## Planned (owner requests)
 
@@ -157,3 +162,4 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 
 - 2026-12-06: Session paused by the owner. The owner said both PRs were merged, but a check showed nothing new in `origin/main` (still `ca16769`) and no PR besides #1 exists, so the pull and branch deletion were **not** done. The working tree was clean at `d79b053` before this tracker update. Added a "Next session: start here" section.
 - 2026-12-31: Added quick notes, BDO activity import, balance check, budgets screen and the new dashboard panels on `feature/bdo-quick-notes`. No migration, no new package, no live data touched. Scan Receipt moved from the menu to a button on Receipts, to make room for BDO. Checks: see the Tests row above; screenshots reviewed at 375 and 1440.
+- 2026-12-31: Added GCash, Maya, BPI, Metrobank and UnionBank next to BDO. New `src/accounts.js`; renamed `bdo-parser.js` → `bank-parser.js`, `BdoImport.jsx` → `BankImport.jsx`, `tests/bdo.test.js` → `tests/bank.test.js`. Browser storage went from one `anchor` to `anchors` and `moves`; an old BDO check is carried over. No migration, no new package. Checks: `npm test` 83/83, `test:db` 12/12, build passes, `test:ui` pass, `test:warranty-ui` 13/13, `test:notes-ui` 15/15; Accounts page screenshots reviewed at 375 and 1440.

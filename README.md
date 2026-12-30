@@ -34,8 +34,8 @@ Open the local address printed by Vite (usually `http://localhost:5173`). Create
 ## Explore the app
 
 - **Quick notes:** Type "oh I spent 150 on coffee, grab home 89 kahapon" and it becomes two sorted transactions. English and Filipino both work.
-- **BDO:** Paste your BDO alerts or transaction history. It fills in the amounts, pairs them with your notes, and skips anything already saved.
-- **Balance check:** Type your BDO balance now and then. mejFlow finds what isn't recorded yet, and one note explains it.
+- **Accounts:** Paste alerts or transaction history from BDO, GCash, Maya, BPI, Metrobank or UnionBank. It fills in the amounts, pairs them with your notes, skips anything already saved, and doesn't count transfers between your own accounts.
+- **Balance check:** Type an account's balance now and then. mejFlow finds what isn't recorded yet, and one note explains it.
 - **Dashboard:** View monthly income, spending, net cash flow, daily spending, budgets, and bills that repeat.
 - **Transactions:** Add, edit, filter, and export finance records.
 - **Receipts:** Attach and privately access proof-of-purchase documents; receipt information is reviewed manually, not extracted by AI.

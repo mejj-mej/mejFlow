@@ -13,9 +13,9 @@ Currency is PHP (Philippine pesos, `en-PH` formatting). Development moved from O
 ## Product decisions already made (keep these)
 
 - Every receipt is reviewed by hand before it is saved. **No AI extraction is active.** Category suggestions come from keyword rules and past choices, not AI.
-- BDO is read only from text the owner pastes. Never ask for a BDO login. Card, account and reference numbers and one-time PINs are dropped before anything is shown or saved.
-- Nothing is saved from a note or BDO text until the owner sees it and presses Save, and each of those saves can be undone.
-- Moving your own money (cash in, card payment, savings) is not spending, so those lines start unticked.
+- Banks and e-wallets are read only from text the owner pastes. Never ask for a bank login. Card, account and reference numbers and one-time PINs are dropped before anything is shown or saved.
+- Nothing is saved from a note or bank text until the owner sees it and presses Save, and each of those saves can be undone.
+- Moving your own money (cash in, card payment, savings) is not spending, so those lines start unticked. They are still noted in the browser to keep each account's balance right.
 - Receipts are private: per-user Storage folders, random file names, and 60-second signed URLs for viewing.
 - Warranties belong to a receipt. One receipt can have several products. Deleting a receipt deletes its warranties; deleting a warranty never touches the receipt or transaction.
 - Income means money actually received (net pay). Transfers between your own accounts aren't income, and unpaid invoices aren't income.
@@ -28,8 +28,8 @@ Currency is PHP (Philippine pesos, `en-PH` formatting). Development moved from O
 |---|---|---|
 | Dashboard metrics | Complete in code; live unverified | Budgets are set per category in **Edit budget** (`src/Budgets.jsx`). |
 | Quick notes | Complete in code; live unverified | English and Filipino notes become transactions. Word rules plus your own history, not AI. |
-| BDO activity | Complete in code; **not tried with real BDO text** | Reads pasted alerts, copied rows, statement text or CSV. There is no connection to BDO. |
-| Balance check | Complete in code; live unverified | Finds unrecorded spending from the difference between two balances. |
+| Account activity | Complete in code; **not tried with real bank text** | BDO, GCash, Maya, BPI, Metrobank and UnionBank. Reads pasted alerts, copied rows, statement text or CSV. There is no connection to any bank. |
+| Balance check | Complete in code; live unverified | Finds unrecorded spending from the difference between two balances, separately for each account. |
 | Charts | Partially complete | Daily spending and category bars. No multi-month trend. |
 | Transactions CRUD, filters, CSV | Complete in code; live unverified | |
 | Receipts upload, view, delete | Complete in code; live unverified | |

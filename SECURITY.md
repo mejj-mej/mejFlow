@@ -25,11 +25,11 @@ React derives the current user from Supabase Auth. Frontend data calls include u
 
 Receipt access uses 60-second signed URLs. Signed URLs are temporary bearer access: do not log them, commit them, or send them to analytics. Authentication sessions are managed by supabase-js and persisted in browser storage; no independent password or session-token store is implemented in the app. React text escaping must be preserved; never render untrusted receipt/OCR content through raw HTML.
 
-## BDO text and notes
+## Bank text and notes
 
-mejFlow has no connection to BDO and must never ask for a BDO login. Pasted text and CSV files are read in the browser. Card, account, phone and reference numbers are removed, and one-time PIN messages are skipped, before a line is shown or saved (`src/bdo-parser.js`, covered by `tests/bdo.test.js`). The pasted text itself is never stored.
+mejFlow has no connection to any bank or e-wallet and must never ask for a bank login or MPIN. Pasted text and CSV files are read in the browser. Card, account, phone and reference numbers are removed, and one-time PIN messages are skipped, before a line is shown or saved (`src/bank-parser.js`, covered by `tests/bank.test.js`). The pasted text itself is never stored.
 
-Notes waiting for an amount and the last balance check are kept unencrypted in localStorage, one entry per account. They stay after signing out, so on a shared computer use **Settings → Remove them from this browser**.
+Notes waiting for an amount, the last balance check of each bank account, and transfers between your own accounts (date, amount and cleaned bank text) are kept unencrypted in localStorage, one entry per user. They stay after signing out, so on a shared computer use **Settings → Remove them from this browser**.
 
 ## Password policy and accepted limitation
 

@@ -48,7 +48,7 @@ Page background (`body::before`, changed 2026-12-06 by owner request): a soft **
 
 ## CSS files
 
-`tokens.css` (tokens only) → `style.css` (base, shell, dashboard, table) → `phase2.css` (auth, forms, upload) → `warranties.css` (warranty components; best token usage, use it as the model) → `notes.css` (notes, BDO, balance, budgets, dashboard panels).
+`tokens.css` (tokens only) → `style.css` (base, shell, dashboard, table) → `phase2.css` (auth, forms, upload) → `warranties.css` (warranty components; best token usage, use it as the model) → `notes.css` (notes, accounts, balance, budgets, dashboard panels).
 
 ## Known inconsistencies (fix gradually and keep the look)
 
