@@ -1,0 +1,260 @@
+// Browser check for quick notes, BDO import, balance check and budgets.
+// Same isolation as the other verifiers: headless Edge, a fake Supabase, and no outside requests.
+import { spawn } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import assert from 'node:assert/strict';
+
+const output = resolve('../.ui-verification');
+const profile = `${output}/edge-profile-${Date.now()}-notes`;
+await mkdir(output, { recursive: true });
+const browserPath = process.env.FINFLOW_TEST_BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const proc = spawn(browserPath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+const pause = ms => new Promise(done => setTimeout(done, ms));
+const js = JSON.stringify;
+let ws, closing = false;
+
+try {
+  let port;
+  for (let i = 0; i < 60 && !port; i++) {
+    try { port = Number((await readFile(`${profile}/DevToolsActivePort`, 'utf8')).split('\n')[0]); } catch { await pause(100); }
+  }
+  if (!port) throw new Error('Headless browser did not provide a DevTools port.');
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
+  await new Promise((done, fail) => { ws.onopen = done; ws.onerror = fail; });
+  let id = 0;
+  const pending = new Map(), listeners = new Map(), errors = [], checks = [];
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (!m.id) { listeners.get(m.method)?.(m.params); return; }
+    const p = pending.get(m.id);
+    pending.delete(m.id);
+    clearTimeout(p?.timer);
+    if (m.error) p?.fail(new Error(m.error.message)); else p?.done(m.result);
+  };
+  const send = (method, params = {}) => new Promise((done, fail) => {
+    const request = ++id;
+    pending.set(request, { done, fail, timer: setTimeout(() => fail(new Error(`Timed out: ${method}`)), 15000) });
+    ws.send(js({ id: request, method, params }));
+  });
+  await send('Runtime.enable');
+  await send('Page.enable');
+  listeners.set('Runtime.exceptionThrown', p => errors.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text));
+  listeners.set('Runtime.consoleAPICalled', p => { if (p.type === 'error') errors.push(p.args.map(a => a.value ?? a.description).join(' ')); });
+  const fixture = await readFile(new URL('./fixtures/supabase-ui.js', import.meta.url), 'utf8');
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*src/supabase.js*' }, { urlPattern: 'https://*' }] });
+  listeners.set('Fetch.requestPaused', async p => {
+    try {
+      if (p.request.url.includes('/src/supabase.js')) await send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }], body: Buffer.from(fixture).toString('base64') });
+      else { errors.push(`Unexpected external request: ${new URL(p.request.url).hostname}`); await send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }
+    } catch (e) { if (!closing) errors.push(e.message); }
+  });
+
+  async function evaluate(expression) {
+    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  }
+  async function until(expression) {
+    for (let i = 0; i < 80; i++) { if (await evaluate(`!!(${expression})`)) return; await pause(60); }
+    throw new Error(`UI wait failed: ${expression}\n${await evaluate('document.querySelector("main")?.innerText.slice(0,1500)')}`);
+  }
+  const settled = () => until(`!document.querySelector('.syncing')`);
+  async function click(text, scope = 'body') {
+    await evaluate(`(()=>{const b=[...document.querySelectorAll(${js(`${scope} button`)})].find(b=>b.textContent.trim()===${js(text)});if(!b)throw Error('No button: '+${js(text)});if(b.disabled)throw Error('Disabled: '+${js(text)});b.click()})()`);
+    await pause(90);
+  }
+  async function fill(selector, value) {
+    await evaluate(`(()=>{const e=document.querySelector(${js(selector)});if(!e)throw Error('No field: '+${js(selector)});const p={TEXTAREA:HTMLTextAreaElement,SELECT:HTMLSelectElement}[e.tagName]||HTMLInputElement;Object.getOwnPropertyDescriptor(p.prototype,'value').set.call(e,${js(value)});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`);
+    await pause(70);
+  }
+  const nav = async name => { await evaluate(`document.querySelector('nav button[aria-label="${name}"]').click()`); await pause(120); };
+  const text = selector => evaluate(`document.querySelector(${js(selector)})?.innerText||''`);
+  const rows = () => evaluate('__finflowTest.tables.transactions');
+  const latest = async n => (await rows()).slice(-n);
+  const viewport = width => send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+  async function shot(name) {
+    const height = await evaluate('Math.min(4000,document.documentElement.scrollHeight)');
+    const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: await evaluate('innerWidth'), height, scale: 1 } });
+    await writeFile(`${output}/${name}.png`, Buffer.from(data, 'base64'));
+  }
+  async function fits(name) {
+    for (const width of [320, 375, 430, 768, 1024, 1440]) {
+      await viewport(width);
+      const r = await evaluate(`({scroll:document.documentElement.scrollWidth,over:[...document.querySelectorAll('main *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>innerWidth+1&&!e.closest('.sr-only')).slice(0,5).map(e=>e.tagName+'.'+e.className)})`);
+      assert.ok(r.scroll <= width + 1 && !r.over.length, `${name}@${width}: ${js(r)}`);
+    }
+    await viewport(1440);
+  }
+  async function check(name, run) { await run(); checks.push(name); console.log(`PASS ${name}`); }
+  const box = '.quicknote textarea';
+
+  await viewport(1440);
+  await send('Page.navigate', { url: 'http://127.0.0.1:5178/' });
+  await until(`document.querySelector('.metrics') && !document.querySelector('.pagecontent').hidden`);
+
+  await check('a two-item note previews, saves in one request and can be undone', async () => {
+    const before = await rows();
+    await fill(box, 'oh i spent 150 on coffee, grab home 89 cash');
+    assert.equal(await evaluate(`document.querySelectorAll('.draft').length`), 2);
+    await fits('Note preview');
+    await shot('note-preview-1440');
+    await click('Save all 2');
+    await until(`document.querySelector('.notice')?.textContent.includes('2 transactions saved')`);
+    await settled();
+    assert.deepEqual((await latest(2)).map(x => [x.description, x.amount, x.category, x.payment_method]), [['Coffee', '150.00', 'Food & Dining', 'BDO'], ['Grab home', '89.00', 'Transportation', 'Cash']]);
+    assert.equal(await evaluate(`document.querySelector(${js(box)}).value`), '');
+    assert.equal(await evaluate(`__finflowTest.calls.filter(c=>c.table==='transactions'&&c.operation==='insert').length`), 1);
+    await click('Undo');
+    await settled();
+    assert.equal((await rows()).length, before.length);
+  });
+  await check('Enter saves once and a failed save keeps the note', async () => {
+    const before = (await rows()).length;
+    await fill(box, 'taho 35');
+    await evaluate(`__finflowTest.failNext('transactions','insert')`);
+    const enter = () => evaluate(`(()=>{const e=document.querySelector(${js(box)});for(let i=0;i<3;i++)e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))})()`);
+    await enter();
+    await until(`document.querySelector('.notice')?.textContent.includes('Could not save')`);
+    await settled();
+    assert.equal(await evaluate(`document.querySelector(${js(box)}).value`), 'taho 35');
+    assert.equal((await rows()).length, before);
+    await enter();
+    await until(`document.querySelector('.notice')?.textContent.includes('1 transaction saved')`);
+    await settled();
+    assert.equal((await rows()).length, before + 1);
+  });
+  await check('a correction in the preview is what gets saved', async () => {
+    await fill(box, 'thingamajig 60');
+    await fill('.draft-chips select', 'Shopping');
+    await click('Save', '.quicknote');
+    await settled();
+    assert.equal((await latest(1))[0].category, 'Shopping');
+  });
+  await check('a cash note with no price asks, and own transfers are left out', async () => {
+    await fill(box, 'fishpond cash');
+    assert.equal(await evaluate(`document.querySelector('.quicknote-bar .primary').disabled`), true);
+    await fill('.draft-amount input', '45');
+    assert.equal(await evaluate(`document.querySelector('.quicknote-bar .primary').disabled`), false);
+    await fill(box, 'gcash cash in 500');
+    assert.equal(await evaluate(`!!document.querySelector('.draft-own')`), true);
+    assert.equal(await evaluate(`document.querySelector('.quicknote-bar .primary').disabled`), true);
+  });
+  await check('a note without an amount waits, survives a reload and takes its amount from BDO', async () => {
+    await fill(box, 'milk tea');
+    await click('Keep note');
+    await until(`document.querySelector('.waiting')?.textContent.includes('Milk tea')`);
+    await settled();
+    // The fake database lives in the page, so only the browser-stored note is expected back.
+    await send('Page.reload');
+    await until(`document.querySelector('.waiting')?.textContent.includes('Milk tea')`);
+    await click('Bring in BDO activity →');
+    const now = await evaluate(`(()=>{const d=new Date();return [d.getMonth()+1,d.getDate(),d.getFullYear()].map(n=>String(n).padStart(2,'0')).join('/')})()`);
+    await fill('.bdo-paste textarea', `${now} POS GONG CHA BGC 185.00 9,815.00\n${now} POS XYZ TRADING 001 640.00 9,175.00\n${now} POS XYZ TRADING 002 120.00 9,055.00\n${now} GCASH CASH IN 500.00 8,555.00\n${now} PAYROLL ACME CORP 25,000.00 33,555.00`);
+    assert.equal(await evaluate(`document.querySelectorAll('.review-row').length`), 5);
+    assert.ok((await text('.review')).includes('From your note “Milk tea”'));
+    assert.equal(await evaluate(`document.querySelectorAll('.review-off').length`), 1);
+    await fits('BDO review');
+    await shot('bdo-review-1440');
+    await viewport(375); await shot('bdo-review-375'); await viewport(1440);
+    await click('Save 4 transactions');
+    await until(`document.querySelector('.notice')?.textContent.includes('4 transactions added from BDO')`);
+    await settled();
+    const saved = await latest(4);
+    assert.deepEqual(saved.map(x => [x.description, x.amount, x.kind, x.category, x.source]), [['Milk tea', '185.00', 'expense', 'Food & Dining', 'import'], ['XYZ Trading', '640.00', 'expense', 'Other', 'import'], ['XYZ Trading', '120.00', 'expense', 'Other', 'import'], ['Payroll Acme Corp', '25000.00', 'income', 'Salary', 'import']]);
+    assert.equal(await evaluate(`!!document.querySelector('.waiting')`), false);
+    await fill('.bdo-paste textarea', `${now} POS GONG CHA BGC 185.00 9,815.00\n${now} POS XYZ TRADING 001 640.00 9,175.00`);
+    assert.equal(await evaluate(`document.querySelectorAll('.review-off').length`), 2);
+  });
+  await check('typing something BDO already brought in links to it instead of adding it again', async () => {
+    await nav('Dashboard');
+    await fill(box, 'gift 640');
+    assert.ok((await text('.draft-link')).includes('Fits XYZ Trading'));
+    await click('It’s something else');
+    assert.equal(await evaluate(`!!document.querySelector('.draft-save')`), true);
+    await fill(box, '');
+  });
+  await check('one answer explains every line from the same shop', async () => {
+    await nav('Dashboard');
+    assert.ok((await text('.queue')).includes('also fills 1 more'));
+    await fits('Dashboard with questions');
+    await shot('dashboard-notes-1440');
+    await viewport(375); await shot('dashboard-notes-375'); await viewport(1440);
+    await fill('.queue-row input', 'lunch at work');
+    await click('Save', '.queue-row');
+    await until(`!document.querySelector('.queue')`);
+    await settled();
+    assert.deepEqual((await rows()).filter(x => x.merchant.includes('XYZ')).map(x => [x.description, x.category]), [['Lunch at work', 'Food & Dining'], ['Lunch at work', 'Food & Dining']]);
+  });
+  await check('text copied from BDO is recognised in the note box', async () => {
+    await fill(box, 'BDO: You made a purchase of PHP 185.00 at STARBUCKS BGC on 01/05/2026 using your card ending in 1234.');
+    await click('Read it as BDO activity');
+    await until(`document.querySelectorAll('.review-row').length===1`);
+    assert.ok(!(await text('.review')).includes('1234'));
+  });
+  await check('the balance check finds the gap and a note fills it', async () => {
+    const count = (await rows()).length;
+    await fill('.balance input', '10,000');
+    await click('Save this balance');
+    await until(`document.querySelector('.balance')?.textContent.includes('mejFlow expects ₱10,000.00')`);
+    await settled();
+    await fill('.balance input', '9,360');
+    assert.ok((await text('.balance-gap')).includes('₱640.00'));
+    await fill('.balance label:nth-of-type(2) input', 'haircut 200, pasalubong');
+    await fits('Balance check');
+    await shot('balance-1440');
+    await click('Save and match balance');
+    await until(`document.querySelector('.balance')?.textContent.includes('mejFlow expects ₱9,360.00')`);
+    await settled();
+    assert.deepEqual((await latest(2)).map(x => [x.description, x.amount]), [['Haircut', '200.00'], ['Pasalubong', '440.00']]);
+    assert.equal((await rows()).length, count + 2);
+  });
+  await check('budgets can be added, changed and removed', async () => {
+    await nav('Dashboard');
+    await click('Edit budget');
+    await fits('Budgets');
+    await shot('budgets-1440');
+    const field = name => `.budgets li:nth-child(${name}) input`;
+    await fill(field(1), '1000');
+    await fill(field(2), '2,500.50');
+    await click('Save budget');
+    await until(`document.querySelector('.metrics')`);
+    await settled();
+    assert.deepEqual(await evaluate(`__finflowTest.tables.monthly_budgets.map(b=>[b.category,b.amount])`), [['Groceries', '1000.00'], ['Food & Dining', '2500.50']]);
+    await click('Edit budget');
+    await fill(field(1), '');
+    await click('Save budget');
+    await until(`document.querySelector('.metrics')`);
+    await settled();
+    assert.deepEqual(await evaluate(`__finflowTest.tables.monthly_budgets.map(b=>b.category)`), ['Food & Dining']);
+  });
+  await check('the daily chart can be read with the keyboard', async () => {
+    await evaluate(`document.querySelector('.daily-bars').focus()`);
+    const before = await text('.daily-readout');
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
+    await pause(80);
+    assert.notEqual(await text('.daily-readout'), before);
+  });
+  await check('another account never sees these notes', async () => {
+    await fill(box, 'milk tea');
+    await click('Keep note');
+    await until(`document.querySelector('.waiting')`);
+    await settled();
+    await evaluate(`__finflowTest.switchUser('second-user')`);
+    await until(`document.querySelector('.metrics') && !document.querySelector('.pagecontent').hidden`);
+    assert.equal(await evaluate(`!!document.querySelector('.waiting')`), false);
+    await fits('Empty account');
+    await shot('dashboard-empty-1440');
+  });
+
+  assert.deepEqual(errors, []);
+  console.log(`${checks.length} note and BDO browser scenarios passed; no external data writes.`);
+  closing = true;
+  await send('Browser.close').catch(() => {});
+} finally {
+  closing = true;
+  await pause(100);
+  ws?.close();
+  proc.kill();
+}

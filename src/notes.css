@@ -1,0 +1,140 @@
+/* Quick notes, BDO activity, balance check, budgets and the dashboard panels. Tokens only. */
+.pagecontent { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+.pagecontent > .panels, .pagecontent > .formgrid { margin-top: 0; }
+.quicknote ul, .queue ul, .waiting ul, .bdo-import .review, .gap-drafts, .budgets ul { margin: 0; padding: 0; list-style: none; }
+.quicknote textarea, .bdo-paste textarea, .draft-chips select, .draft-chips input, .draft-amount input, .queue-row input, .queue-row select,
+.review-edit input, .review-edit select, .balance input, .budgets .entry input {
+  min-width: 0; min-height: 44px; padding: var(--space-2) var(--space-3); color: var(--text-primary); border: 1px solid var(--border-field);
+  border-radius: var(--radius-field); background: var(--surface-card); font-size: var(--type-input);
+}
+
+/* Quick note: the one thing to do on this page, so it gets the size. */
+.quicknote h2 { font-size: clamp(1.375rem, 2.2vw, 1.75rem); letter-spacing: -.7px; margin-bottom: var(--space-4); }
+.quicknote-bar { display: flex; align-items: stretch; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border-field); border-radius: calc(var(--radius-field) + var(--space-2)); background: var(--surface-subtle); transition: border-color var(--motion-fast) var(--ease-out); }
+.quicknote-bar:focus-within { border-color: var(--interactive); outline: 3px solid var(--focus); outline-offset: 2px; }
+.quicknote-bar textarea { flex: 1; field-sizing: content; max-height: 9rem; padding: var(--space-3); border: 0; background: transparent; font-size: 1.125rem; line-height: 1.5; resize: none; outline: none; }
+.quicknote-bar .primary { align-self: end; min-height: 48px; }
+.quicknote .muted { margin-top: var(--space-3); }
+.quicknote-bank { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-field); background: var(--surface-selection); }
+.quicknote-bank p { margin: 0; color: var(--text-primary); }
+.often { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.often button { font-size: var(--type-label); padding-inline: var(--space-4); }
+.often span { color: var(--text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.drafts { display: grid; margin-top: var(--space-4) !important; }
+.draft { padding: var(--space-4) 0; border-top: 1px solid var(--border-soft); }
+.pagecontent > .panels > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.draft-main { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 44px; }
+.draft-main b { color: var(--text-primary); font-size: var(--type-section); font-weight: 600; overflow-wrap: anywhere; }
+.draft-main strong { flex-shrink: 0; color: var(--text-primary); font-size: var(--type-section); font-weight: 600; font-variant-numeric: tabular-nums; }
+.draft-main strong.positive { color: var(--text-positive); }
+.draft-amount { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); }
+.draft-amount input { width: 7.5rem; text-align: right; }
+.draft-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.draft-chips select, .draft-chips input { max-width: 100%; border-color: var(--border-soft); border-radius: var(--radius-pill); background: var(--surface-subtle); font-size: var(--type-label); }
+.quicknote .draft-note { margin: var(--space-2) 0 0; font-size: var(--type-label); }
+.draft-note:empty { display: none; }
+.draft-note .textbutton { min-height: 0; padding: var(--space-1); font-size: inherit; }
+.draft-own .draft-main b, .draft-own .draft-main strong { color: var(--text-muted); }
+
+/* Bank lines that need a note */
+.queue-row { display: grid; grid-template-columns: minmax(8rem, 1.1fr) auto minmax(8rem, 1.4fr) minmax(7rem, .9fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--border-soft); }
+.queue-what, .waiting li div, .review-what, .gap-drafts li div { min-width: 0; }
+.queue b, .waiting b, .review-what b, .gap-drafts b, .budgets b { display: block; color: var(--text-primary); font-size: var(--type-body); font-weight: 600; overflow-wrap: anywhere; }
+.queue small, .waiting small, .review-what small, .gap-drafts small, .budgets small { display: block; margin-top: 2px; color: var(--text-muted); font-size: var(--type-label); }
+.queue strong, .review-row > strong, .gap-drafts strong { color: var(--text-primary); font-size: var(--type-body); font-weight: 600; font-variant-numeric: tabular-nums; }
+.queue strong.positive, .review-row > strong.positive { color: var(--text-positive); }
+.waiting li, .gap-drafts li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border-soft); }
+.waiting .muted { margin-top: var(--space-3); font-size: var(--type-label); }
+
+/* BDO page */
+.bdo-page { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: var(--space-5); }
+.bdo-side { display: grid; gap: var(--space-5); }
+.bdo-paste { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.bdo-paste textarea { display: block; width: 100%; padding: var(--space-4); background: var(--surface-subtle); line-height: 1.6; resize: vertical; }
+.filebutton { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: .65rem 1.2rem; border: 1px solid var(--border-highlight); border-radius: var(--radius-pill); background: var(--button-secondary-top); box-shadow: var(--shadow-control); color: var(--text-primary); font-size: var(--type-body); font-weight: 600; cursor: pointer; }
+.filebutton input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.filebutton:focus-within { outline: 3px solid var(--focus); outline-offset: 3px; }
+.bdo-import details { margin-top: var(--space-5); color: var(--text-muted); font-size: var(--type-body); line-height: 1.7; }
+.bdo-import summary { min-height: 44px; display: flex; align-items: center; color: var(--interactive); font-weight: 600; cursor: pointer; }
+.bdo-import details ul { padding-left: 1.2em; }
+.bdo-import .review { margin-top: var(--space-5); }
+.review-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--border-soft); }
+.review-pick { display: grid; place-items: center; width: 44px; height: 44px; margin-left: calc(var(--space-3) * -1); cursor: pointer; }
+.review-pick input { width: 20px; height: 20px; margin: 0; }
+.review-edit { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.review-edit input { flex: 1 1 12rem; }
+.review-edit select { flex: 0 1 auto; max-width: 100%; }
+.review-off .review-what b, .review-off > strong { color: var(--text-muted) !important; font-weight: 500; }
+.bdo-import .review-reason { grid-column: 2 / -1; margin: var(--space-2) 0 0; font-size: var(--type-label); line-height: 1.6; }
+.review-tag { display: inline-block; margin-right: var(--space-2); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--surface-selection); color: var(--text-primary); font-weight: 600; }
+.review-save { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--border-field); background: var(--surface-card); font-variant-numeric: tabular-nums; }
+.review-save p { margin: 0; }
+
+.balance form { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.balance label { display: grid; gap: var(--space-2); color: var(--text-body); font-size: var(--type-label); font-weight: 500; }
+.balance label:first-child input { min-height: 56px; font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.balance .muted b, .balance-gap b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.balance .balance-gap { margin: 0; color: var(--text-body); font-size: var(--type-input); }
+.balance .notice { margin: 0; }
+
+.budgets { max-width: 760px; }
+.budgets .entry { margin-top: var(--space-4); }
+.budgets li { border-top: 1px solid var(--border-soft); }
+.budgets .entry label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; }
+.budgets .entry input { width: 9rem; flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.budget-save { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
+.budget-save p { margin: 0 auto 0 0; }
+.budget-save p b { display: inline; font-size: var(--type-section); font-variant-numeric: tabular-nums; }
+
+/* Dashboard */
+.metric-budget .textbutton { align-self: start; min-height: 44px; margin: calc(var(--space-4) * -1) 0 calc(var(--space-3) * -1); padding: 0; font-size: var(--type-label); }
+.cat small { display: block; margin-top: var(--space-2); color: var(--text-muted); font-size: var(--type-label); font-variant-numeric: tabular-nums; }
+.cat .cat-over { color: var(--text-danger); font-weight: 600; }
+.track > .over { background: var(--text-danger); }
+.daily-readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-4); }
+.daily-readout strong { color: var(--text-primary); font-size: var(--type-money); font-weight: 600; line-height: 1.15; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.daily-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); }
+.daily-scale { display: flex; flex-direction: column; justify-content: space-between; margin-block: -.6em; color: var(--text-muted); font-size: var(--type-caption); line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums; }
+.daily-bars { display: flex; height: 180px; border-bottom: 1px solid var(--border-field); background: linear-gradient(var(--border-soft), var(--border-soft)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--border-soft), var(--border-soft)) 0 50% / 100% 1px no-repeat; touch-action: pan-y; }
+.daily-bars:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.daily-slot { flex: 1; display: flex; align-items: flex-end; justify-content: center; min-width: 0; padding-inline: 1px; }
+.daily-slot.active { background: var(--surface-selection); }
+.daily-bar { width: 100%; max-width: 24px; min-height: 3px; border-radius: 4px 4px 0 0; background: var(--chart-expense); }
+.daily-slot.active .daily-bar, .daily-slot.is-today .daily-bar { background: var(--interactive); }
+.daily-days { grid-column: 2; display: flex; margin-top: var(--space-2); color: var(--text-muted); font-size: var(--type-caption); }
+.daily-days span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; }
+
+/* Feedback stays in view and never pushes the page down. */
+.syncing { position: fixed; top: var(--space-4); right: var(--space-4); z-index: 15; margin: 0; padding: var(--space-2) var(--space-4); border: 1px solid var(--border-soft); border-radius: var(--radius-pill); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--text-primary); font-size: var(--type-label); }
+.notice-action { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.notice-action button { flex-shrink: 0; min-height: 44px; }
+
+@media (min-width: 1024px) {
+  /* Name, choices and amount on one line; explanations go below. */
+  .draft { display: grid; grid-template-columns: minmax(0, 1fr) auto 9.5rem; align-items: center; column-gap: var(--space-4); }
+  .draft-main { display: contents; }
+  .draft-main > :last-child { grid-column: 3; justify-self: end; }
+  .draft-chips { grid-area: 1 / 2; margin-top: 0; }
+  .quicknote .draft-note { grid-column: 1 / -1; }
+}
+@media (max-width: 1199px) { .bdo-page { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1023px) {
+  .queue-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .queue-row input { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  .pagecontent, .bdo-page, .bdo-side { gap: var(--space-4); }
+  .quicknote-bar { flex-direction: column; }
+  .quicknote-bar .primary { align-self: stretch; }
+  .quicknote-bar:has(textarea:placeholder-shown) .primary { display: none; }
+  .draft-chips select, .draft-chips input { flex: 1 1 auto; }
+  .draft-chips select, .draft-chips input, .draft-amount input, .queue-row input, .queue-row select, .review-edit input, .review-edit select, .balance input, .bdo-paste textarea { font-size: 16px; }
+  .queue-row select { grid-column: 1; }
+  .review-save { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .review-save .primary { width: 100%; }
+  .daily-bars { height: 150px; }
+  .daily-slot { padding-inline: .5px; }
+}
+@media (max-width: 374px) { .budgets .entry input { width: 7rem; } }
+@media (forced-colors: active) { .daily-bar { background: CanvasText; } .track > div { background: CanvasText; } }

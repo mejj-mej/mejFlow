@@ -104,8 +104,6 @@ p { text-wrap: pretty; }
 .cat b { font-weight: 600; }
 .track { height: 7px; border-radius: var(--radius-pill); margin-top: 12px; background: var(--chart-track); overflow: hidden; }
 .track>div { height: 100%; background: var(--chart-expense); border-radius: inherit; }
-.cat:nth-child(3n) .track>div { background: var(--chart-alternate); }
-.cat:nth-child(3n + 1) .track>div { background: var(--chart-warm); }
 .activity { display: flex; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--border-soft); }
 .activity:last-child { border-bottom: 0; }
 .activityicon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--surface-subtle); color: var(--interactive); }

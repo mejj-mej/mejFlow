@@ -14,6 +14,19 @@ export async function saveTransaction(userId,values,id){
  const query=id?supabase.from('transactions').update(values).eq('id',id).eq('user_id',userId):supabase.from('transactions').insert({...values,user_id:userId});
  const {data,error}=await query.select().single(); if(error)throw error; return data;
 }
+/** One request, so either every row is saved or none is. */
+export async function addTransactions(userId,rows){
+ const {data,error}=await supabase.from('transactions').insert(rows.map(row=>({...row,user_id:userId}))).select(); if(error)throw error; return data;
+}
+export async function removeTransactions(userId,ids){
+ for(let i=0;i<ids.length;i+=100){const {error}=await supabase.from('transactions').delete().eq('user_id',userId).in('id',ids.slice(i,i+100)); if(error)throw error;}
+}
+/** Creates, changes or (with amount null) removes one category budget. `month` is YYYY-MM. */
+export async function saveBudget(userId,{id,month,category,amount}){
+ const table=supabase.from('monthly_budgets');
+ const query=amount===null?table.delete().eq('id',id).eq('user_id',userId):id?table.update({amount}).eq('id',id).eq('user_id',userId):table.insert({user_id:userId,month:month+'-01',category,amount});
+ const {error}=await query.select('id').single(); if(error)throw error;
+}
 export async function deleteTransaction(userId,id){const {error}=await supabase.from('transactions').delete().eq('user_id',userId).eq('id',id).select('id').single();if(error)throw error;}
 export const receiptBucket=()=>supabase.storage.from('finflow-receipts');
 export async function saveReceipt(userId,transaction,file,assertCurrent=()=>{}){

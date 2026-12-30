@@ -35,6 +35,7 @@ try {
  async function until(expression){for(let i=0;i<80;i++){if(await evaluate(`!!(${expression})`))return;await pause(75)}throw new Error('UI wait failed: '+expression)}
  async function click(text,selector='button'){await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent.trim()===${JSON.stringify(text)});if(!b)throw Error('Control not found: '+${JSON.stringify(text)});b.click()})()`);await pause(100)}
  async function nav(name){await evaluate(`document.querySelector('nav button[aria-label="${name}"]').click()`);await pause(150)}
+ async function openUpload(){await nav('Receipts');await click('Upload receipt')}
  async function screenshot(name){const {data}=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(output+'/'+name+'.png',Buffer.from(data,'base64'))}
  async function viewport(width){await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false})}
  async function noOverflow(name,width){const result=await evaluate(`({scroll:document.documentElement.scrollWidth,width:innerWidth,overflow:[...document.querySelectorAll('main *, .sidebar *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>e.tagName+'.'+e.className)})`);assert.ok(result.scroll<=width+1,`${name}@${width}: ${JSON.stringify(result)}`)}
@@ -51,7 +52,7 @@ try {
    if(width===375||width===1440)await screenshot('warranties-'+width);
    await click('+ Add warranty');await until(`document.querySelector('.warranty-editor')`);await click('+ Add another product');await noOverflow('Two-product editor',width);
    await click('Cancel');await nav('Receipts');await noOverflow('Receipt management',width);
-   await nav('Scan Receipt');await checkbox('Has warranty');await noOverflow('Upload warranty form',width);
+   await openUpload();await checkbox('Has warranty');await noOverflow('Upload warranty form',width);
   }
  });
  await viewport(1440);await nav('Warranties');
@@ -94,7 +95,7 @@ try {
   const sign=await evaluate(`__finflowTest.calls.filter(c=>c.operation==='sign').at(-1)`);assert.equal(sign.expiresIn,60);assert.ok(sign.path.startsWith('ui-test-user/'));
  });
  await check('upload failure recovers warranties without duplicate expense, file or products',async()=>{
-  await nav('Scan Receipt');await field('Merchant','Synthetic receipt purchase');await field('Amount (PHP)','123.45');
+  await openUpload();await field('Merchant','Synthetic receipt purchase');await field('Amount (PHP)','123.45');
   await evaluate(`(()=>{const input=document.querySelector('.dropzone input'),dt=new DataTransfer();dt.items.add(new File(['synthetic document'],'test.pdf',{type:'application/pdf'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await checkbox('Has warranty');await field('Product name','Upload product');await checkbox('I reviewed');
   const before=await evaluate(`({transactions:__finflowTest.tables.transactions.length,uploads:__finflowTest.calls.filter(c=>c.table==='storage'&&c.operation==='upload').length})`);

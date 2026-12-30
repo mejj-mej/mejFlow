@@ -41,7 +41,7 @@ export const supabase={
  from(table){
   let operation='read',values,filters=[],start=0,end=Infinity,options={};
   const query={
-   select(_columns,opts={}){options=opts;return query;},order(){return query;},eq(key,value){filters.push([key,value]);return query;},range(a,b){start=a;end=b;return query;},
+   select(_columns,opts={}){options=opts;return query;},order(){return query;},eq(key,value){filters.push([key,value]);return query;},in(key,list){filters.push([key,list]);return query;},range(a,b){start=a;end=b;return query;},
    insert(value){operation='insert';values=Array.isArray(value)?value:[value];return query;},update(value){operation='update';values=value;return query;},delete(){operation='delete';return query;},
    single(){return run(true);},then(resolve,reject){return run(false).then(resolve,reject);}
   };
@@ -49,7 +49,7 @@ export const supabase={
    const owner=currentUser?.id;control.calls.push({table,operation,owner,values,filters});
    const failure=control.failure?.table===table&&control.failure.operation===operation?control.failure:null;if(failure)control.failure=null;
    if(failure&&!failure.after)return {data:null,count:null,error:new Error('Synthetic network failure')};
-   let result=(tables[table]||[]).filter(x=>x.user_id===owner&&filters.every(([key,value])=>x[key]===value));
+   let result=(tables[table]||[]).filter(x=>x.user_id===owner&&filters.every(([key,value])=>Array.isArray(value)?value.includes(x[key]):x[key]===value));
    if(operation==='insert'){
     if(values.some(v=>v.user_id!==owner||(table==='warranties'&&!tables.receipts.some(r=>r.id===v.receipt_id&&r.user_id===owner))))return {data:null,error:new Error('Ownership denied')};
     result=values.map(v=>({id:crypto.randomUUID(),created_at:date,updated_at:date,...v,...(table==='warranties'?{expiration_date:v.expiration_date_override||calculateExpiration(v.warranty_start_date,v.warranty_duration,v.warranty_duration_unit)}:{})}));tables[table].push(...result);

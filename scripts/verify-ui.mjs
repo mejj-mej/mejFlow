@@ -35,6 +35,7 @@ try {
  async function until(expression){for(let i=0;i<80;i++){if(await evaluate(`!!(${expression})`))return;await pause(75)}throw new Error('UI wait failed: '+expression)}
  async function click(text,selector='button'){await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent.trim()===${JSON.stringify(text)});if(!b)throw Error('Control not found: '+${JSON.stringify(text)});b.click()})()`);await pause(100)}
  async function nav(name){await evaluate(`document.querySelector('nav button[aria-label="${name}"]').click()`);await pause(150)}
+ async function openUpload(){await nav('Receipts');await click('Upload receipt')}
  async function screenshot(name){const {data}=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(output+'/'+name+'.png',Buffer.from(data,'base64'))}
  async function viewport(width){await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false})}
  async function noOverflow(name,width){const result=await evaluate(`({scroll:document.documentElement.scrollWidth,width:innerWidth,overflow:[...document.querySelectorAll('main *, .sidebar *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>e.tagName+'.'+e.className)})`);assert.ok(result.scroll<=width+1,`${name}@${width}: ${JSON.stringify(result)}`)}
@@ -58,7 +59,7 @@ try {
   await click('Add transaction');await until(`document.querySelector('.segmented')`);await noOverflow('Expense form',width);
   await click('Income');assert.equal(await evaluate(`document.querySelector('.segmented').dataset.selected`),'Income');assert.equal(await evaluate(`document.querySelector('button[type=submit]').textContent.trim()`),'Save Income');await noOverflow('Income form',width);
   if(width===375||width===1440)await screenshot('income-'+width);
-  await nav('Scan Receipt');await noOverflow('Receipt workflow',width);assert.equal(await evaluate(`!!document.querySelector('.verification input[required]')`),true);assert.equal(await evaluate(`document.querySelectorAll('.segmented').length`),0);
+  await openUpload();await noOverflow('Receipt workflow',width);assert.equal(await evaluate(`!!document.querySelector('.verification input[required]')`),true);assert.equal(await evaluate(`document.querySelectorAll('.segmented').length`),0);
   if(width===1440)await screenshot('receipt-'+width);
   await nav('Receipts');await noOverflow('Receipts',width);
   await nav('Settings');await noOverflow('Settings',width);
