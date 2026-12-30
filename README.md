@@ -1,16 +1,16 @@
-# FinFlow — Personal Finance & Warranty Tracker
+# mejFlow — Personal Finance & Warranty Tracker
 
-A portfolio project built with **React, Vite, and Supabase**. Track income and expenses, upload private receipts, review monthly finances, and manage product warranties linked to receipts. The interface uses FinFlow's Iris design system.
+A portfolio project built with **React, Vite, and Supabase**. Track income and expenses, upload private receipts, review monthly finances, and manage product warranties linked to receipts. The interface uses mejFlow's Iris design system.
 
 > **Demo status:** Source code is available here, but there is **no hosted live demo** linked yet. To try the app, run it locally with a configured Supabase backend. Use fictional financial information and test receipts.
 
-## Quick start — try FinFlow locally
+## Quick start — try mejFlow locally
 
 **Requirements:** Node.js compatible with Vite 7, npm, and a Supabase project configured with the app's database schema, authentication, row-level security, and private receipt Storage policies. Cloning the repository alone does not provision that backend.
 
 ```bash
-git clone https://github.com/mejj-mej/finflow.git
-cd finflow
+git clone https://github.com/mejj-mej/mejFlow.git
+cd mejFlow
 npm install
 ```
 
