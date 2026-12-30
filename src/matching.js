@@ -1,10 +1,11 @@
-// Joins the two halves of a purchase: BDO knows the amount, your note knows what it was for.
-import { daysBetween } from './dates.js';
+// Joins the two halves of a purchase: the bank knows the amount, your note knows what it was for.
+import { daysBetween, shortDate } from './dates.js';
 import { cents } from './transactions.js';
 import { shopKey, noteWords, isBankWord } from './memory.js';
-import { ownMoneyReason } from './bdo-parser.js';
-import { affectsBank } from './balance.js';
+import { ownMoneyReason } from './bank-parser.js';
+import { DEFAULT_ACCOUNT, accountOf, couldBeFrom, isTransfer, mentionsAccount } from './accounts.js';
 
+const accountFor = line => line.account ?? DEFAULT_ACCOUNT;
 export const isOther = category => category === 'Other' || category === 'Other Income';
 /** A bank line that nobody has explained and the word list could not place. */
 export const needsNote = x => x.source === 'import' && !x.notes && isOther(x.category);
@@ -25,6 +26,7 @@ export function prettyShop(raw) {
 /** How well a note fits a bank line. Below MATCH_SCORE they are left apart. */
 export const MATCH_SCORE = 2;
 export function matchScore(note, line, memory) {
+  if ((note.payment ?? DEFAULT_ACCOUNT) !== accountFor(line)) return -Infinity;
   const wait = daysBetween(note.date, line.date);
   if (note.kind !== line.kind || wait < -1 || wait > 5) return -Infinity;
   let score = 2 - Math.abs(wait) * .5;
@@ -51,43 +53,91 @@ export function pairNotes(notes, lines, memory) {
 }
 
 /** A saved bank transaction in the shape matchScore expects. */
-const asLine = x => ({ raw: x.merchant || x.description, amount: cents(x.amount), date: x.transaction_date, kind: x.kind, item: x });
+const asLine = x => ({ raw: x.merchant || x.description, amount: cents(x.amount), date: x.transaction_date, kind: x.kind, account: accountOf(x), item: x });
 
 /**
  * The saved bank line a typed note most likely describes, if any. With an amount, only the same amount
- * counts, so typing something BDO already brought in doesn't add it twice.
+ * counts, so typing something the bank already brought in doesn't add it twice.
  */
 export function findLineForNote(draft, items, memory, taken = new Set()) {
   const open = items.filter(x => isUnexplained(x) && !taken.has(x.id));
-  if (draft.amount) return open.find(x => x.kind === draft.kind && cents(x.amount) === draft.amount && Math.abs(daysBetween(draft.date, x.transaction_date)) <= 3) ?? null;
+  if (draft.amount) return open.find(x => x.kind === draft.kind && accountOf(x) === (draft.payment ?? DEFAULT_ACCOUNT) && cents(x.amount) === draft.amount && Math.abs(daysBetween(draft.date, x.transaction_date)) <= 3) ?? null;
   const lines = open.map(asLine);
   const [line] = pairNotes([draft], lines, memory).keys();
   return line?.item ?? null;
 }
 
+/** An own transfer in the shape of a transaction, kept in the browser so each account's balance stays right. */
+export const toMove = line => ({
+  transaction_date: line.date, amount: (line.amount / 100).toFixed(2), kind: line.kind, payment_method: accountFor(line), merchant: line.raw,
+});
+export const itemToMove = x => ({ transaction_date: x.transaction_date, amount: (cents(x.amount) / 100).toFixed(2), kind: x.kind, payment_method: accountOf(x), merchant: x.merchant });
+
+/**
+ * Two ends of one transfer: the same amount leaves one of your accounts and reaches another within a day.
+ * Both texts must sound like a transfer, so a payday and a big purchase are never paired.
+ */
+function isOtherEnd(a, b) {
+  return a.kind !== b.kind && a.amount === b.amount && a.account && b.account && a.account !== b.account && Math.abs(daysBetween(a.date, b.date)) <= 1
+    && (isTransfer(a.raw) || mentionsAccount(a.raw, b.account)) && (isTransfer(b.raw) || mentionsAccount(b.raw, a.account));
+}
+
+/** Fills in the account for lines that don't name one. `chosen` is the owner's own pick and wins. */
+export const placeLines = (lines, chosen) => lines.map(line => ({ ...line, account: chosen || line.account || DEFAULT_ACCOUNT }));
+
 /**
  * Decides what each bank line is before anything is saved.
  * status: new · noted (a waiting note fits) · linked (you already typed it) · duplicate · own (your own money moving)
+ * An own line can carry `other`: the saved transaction that turned out to be the other end of the transfer.
+ * `moves` are own transfers noted earlier.
  */
-export function reviewLines(lines, { items, notes, memory }) {
+export function reviewLines(lines, { items, notes, memory, moves = [] }) {
   const taken = new Set();
   const claim = test => { const found = items.find(x => !taken.has(x.id) && test(x)); if (found) taken.add(found.id); return found; };
-  const same = (x, line) => x.kind === line.kind && cents(x.amount) === line.amount;
+  const same = (x, line) => x.kind === line.kind && cents(x.amount) === line.amount && couldBeFrom(x, accountFor(line));
   const near = (x, line, days) => Math.abs(daysBetween(x.transaction_date, line.date)) <= days;
   const results = new Map();
 
-  // Exact repeats first, so a second identical coffee is not mistaken for the first one.
-  for (const line of lines) if (claim(x => same(x, line) && x.merchant === line.raw && near(x, line, 0))) results.set(line, { status: 'duplicate', reason: 'Already saved.' });
+  const noted = [...moves];
+  for (const line of lines) {
+    const at = noted.findIndex(x => same(x, line) && x.merchant === line.raw && near(x, line, 0));
+    if (at < 0) continue;
+    noted.splice(at, 1);
+    results.set(line, { status: 'own', recorded: true, reason: 'You already brought in this transfer.' });
+  }
+  // Exact repeats next, so a second identical coffee is not mistaken for the first one.
+  for (const line of lines) if (!results.has(line) && claim(x => same(x, line) && x.merchant === line.raw && near(x, line, 0))) results.set(line, { status: 'duplicate', reason: 'Already saved.' });
   for (const line of lines) {
     if (results.has(line)) continue;
     if (claim(x => same(x, line) && x.merchant === line.raw && near(x, line, 3) && x.source !== 'import')) { results.set(line, { status: 'duplicate', reason: 'Already saved.' }); continue; }
-    const typed = claim(x => same(x, line) && x.source !== 'import' && affectsBank(x) && near(x, line, 3));
+    const typed = claim(x => same(x, line) && x.source !== 'import' && near(x, line, 3));
     if (typed) { results.set(line, { status: 'linked', item: typed, reason: `Matches “${typed.description}”, so it won’t be added twice.` }); continue; }
     if (claim(x => same(x, line) && x.source === 'import' && near(x, line, 3))) results.set(line, { status: 'duplicate', reason: 'Same amount as a line you saved within 3 days. Tick it if it is a separate one.' });
   }
   for (const line of lines) {
     const reason = !results.has(line) && ownMoneyReason(line.raw);
     if (reason) results.set(line, { status: 'own', reason });
+  }
+
+  const paired = new Set(), movable = line => !paired.has(line) && (!results.has(line) || results.get(line).status === 'own');
+  const otherEnd = (line, account) => `₱${(line.amount / 100).toLocaleString('en-PH', { minimumFractionDigits: 2 })} also ${line.kind === 'expense' ? 'reached' : 'left'} ${account}, so this is your own transfer.`;
+  for (const line of lines) {
+    if (!movable(line) || results.get(line)?.recorded) continue;
+    const here = { ...line, account: accountFor(line) };
+    const partner = lines.find(other => other !== line && movable(other) && !results.get(other)?.recorded && isOtherEnd(here, { ...other, account: accountFor(other) }));
+    if (partner) {
+      for (const [one, two] of [[line, partner], [partner, line]]) { paired.add(one); results.set(one, { status: 'own', reason: otherEnd(one, accountFor(two)) }); }
+      continue;
+    }
+    const move = moves.map(asLine).find(other => !paired.has(other.item) && isOtherEnd(here, other));
+    if (move) { paired.add(move.item); paired.add(line); results.set(line, { status: 'own', reason: otherEnd(line, move.account) }); continue; }
+    // Saved earlier, before this end showed that it was only a transfer.
+    const saved = items.filter(x => isUnexplained(x) && !taken.has(x.id)).map(asLine).find(other => isOtherEnd(here, other));
+    if (saved) {
+      taken.add(saved.item.id);
+      paired.add(line);
+      results.set(line, { status: 'own', other: saved.item, reason: `${otherEnd(line, saved.account)} “${saved.item.description}” (${shortDate(saved.date, line.date)}) will no longer count as ${saved.kind === 'income' ? 'income' : 'spending'}.` });
+    }
   }
 
   const pairs = pairNotes(notes, lines.filter(line => !results.has(line)), memory);
@@ -97,7 +147,7 @@ export function reviewLines(lines, { items, notes, memory }) {
     const known = memory.shop(line.raw, line.kind);
     const guess = known ?? memory.category(line.raw, line.kind);
     return {
-      id: index, line, ...found, include: found.status === 'new' || found.status === 'linked',
+      id: index, line, account: accountFor(line), ...found, include: found.status === 'new' || found.status === 'linked',
       ...(note ? { status: 'noted', noteId: note.id, reason: `From your note “${note.text}”.` } : {}),
       kind: line.kind, note: note ? note.label : known ? known.description : '',
       description: prettyShop(line.raw),
@@ -116,7 +166,7 @@ export function toImport(row) {
   const note = row.note.trim();
   return {
     transaction_date: row.line.date, description: (note || row.description).slice(0, 300), merchant: row.line.raw,
-    amount: (row.line.amount / 100).toFixed(2), kind: row.kind, category: row.category, notes: note || null, payment_method: 'BDO', source: 'import',
+    amount: (row.line.amount / 100).toFixed(2), kind: row.kind, category: row.category, notes: note || null, payment_method: row.account, source: 'import',
   };
 }
 

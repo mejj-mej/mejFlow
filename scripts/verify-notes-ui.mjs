@@ -1,4 +1,4 @@
-// Browser check for quick notes, BDO import, balance check and budgets.
+// Browser check for quick notes, bank import, balance check and budgets.
 // Same isolation as the other verifiers: headless Edge, a fake Supabase, and no outside requests.
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -149,22 +149,22 @@ try {
     // The fake database lives in the page, so only the browser-stored note is expected back.
     await send('Page.reload');
     await until(`document.querySelector('.waiting')?.textContent.includes('Milk tea')`);
-    await click('Bring in BDO activity →');
+    await click('Bring in activity →');
     const now = await evaluate(`(()=>{const d=new Date();return [d.getMonth()+1,d.getDate(),d.getFullYear()].map(n=>String(n).padStart(2,'0')).join('/')})()`);
-    await fill('.bdo-paste textarea', `${now} POS GONG CHA BGC 185.00 9,815.00\n${now} POS XYZ TRADING 001 640.00 9,175.00\n${now} POS XYZ TRADING 002 120.00 9,055.00\n${now} GCASH CASH IN 500.00 8,555.00\n${now} PAYROLL ACME CORP 25,000.00 33,555.00`);
+    await fill('.bank-paste textarea', `${now} POS GONG CHA BGC 185.00 9,815.00\n${now} POS XYZ TRADING 001 640.00 9,175.00\n${now} POS XYZ TRADING 002 120.00 9,055.00\n${now} GCASH CASH IN 500.00 8,555.00\n${now} PAYROLL ACME CORP 25,000.00 33,555.00`);
     assert.equal(await evaluate(`document.querySelectorAll('.review-row').length`), 5);
     assert.ok((await text('.review')).includes('From your note “Milk tea”'));
     assert.equal(await evaluate(`document.querySelectorAll('.review-off').length`), 1);
-    await fits('BDO review');
-    await shot('bdo-review-1440');
-    await viewport(375); await shot('bdo-review-375'); await viewport(1440);
+    await fits('Bank review');
+    await shot('bank-review-1440');
+    await viewport(375); await shot('bank-review-375'); await viewport(1440);
     await click('Save 4 transactions');
-    await until(`document.querySelector('.notice')?.textContent.includes('4 transactions added from BDO')`);
+    await until(`document.querySelector('.notice')?.textContent.includes('4 transactions added')`);
     await settled();
     const saved = await latest(4);
     assert.deepEqual(saved.map(x => [x.description, x.amount, x.kind, x.category, x.source]), [['Milk tea', '185.00', 'expense', 'Food & Dining', 'import'], ['XYZ Trading', '640.00', 'expense', 'Other', 'import'], ['XYZ Trading', '120.00', 'expense', 'Other', 'import'], ['Payroll Acme Corp', '25000.00', 'income', 'Salary', 'import']]);
     assert.equal(await evaluate(`!!document.querySelector('.waiting')`), false);
-    await fill('.bdo-paste textarea', `${now} POS GONG CHA BGC 185.00 9,815.00\n${now} POS XYZ TRADING 001 640.00 9,175.00`);
+    await fill('.bank-paste textarea', `${now} POS GONG CHA BGC 185.00 9,815.00\n${now} POS XYZ TRADING 001 640.00 9,175.00`);
     assert.equal(await evaluate(`document.querySelectorAll('.review-off').length`), 2);
   });
   await check('typing something BDO already brought in links to it instead of adding it again', async () => {
@@ -189,7 +189,7 @@ try {
   });
   await check('text copied from BDO is recognised in the note box', async () => {
     await fill(box, 'BDO: You made a purchase of PHP 185.00 at STARBUCKS BGC on 01/05/2026 using your card ending in 1234.');
-    await click('Read it as BDO activity');
+    await click('Read it as account activity');
     await until(`document.querySelectorAll('.review-row').length===1`);
     assert.ok(!(await text('.review')).includes('1234'));
   });
@@ -197,11 +197,11 @@ try {
     const count = (await rows()).length;
     await fill('.balance input', '10,000');
     await click('Save this balance');
-    await until(`document.querySelector('.balance')?.textContent.includes('mejFlow expects ₱10,000.00')`);
+    await until(`document.querySelector('.balance')?.textContent.includes('mejFlow expects ₱10,000.00 in BDO')`);
     await settled();
     await fill('.balance input', '9,360');
     assert.ok((await text('.balance-gap')).includes('₱640.00'));
-    await fill('.balance label:nth-of-type(2) input', 'haircut 200, pasalubong');
+    await fill('.balance label:nth-of-type(3) input', 'haircut 200, pasalubong');
     await fits('Balance check');
     await shot('balance-1440');
     await click('Save and match balance');
@@ -209,6 +209,61 @@ try {
     await settled();
     assert.deepEqual((await latest(2)).map(x => [x.description, x.amount]), [['Haircut', '200.00'], ['Pasalubong', '440.00']]);
     assert.equal((await rows()).length, count + 2);
+  });
+  await check('GCash and BPI lines keep their own account, and a transfer is not spending', async () => {
+    await nav('Accounts');
+    const now = await evaluate(`(()=>{const d=new Date();return [d.getMonth()+1,d.getDate(),d.getFullYear()].map(n=>String(n).padStart(2,'0')).join('/')})()`);
+    await fill('.balance select', 'GCash');
+    await fill('.balance .balance-now', '100');
+    await click('Save this balance');
+    await until(`document.querySelector('.balance')?.textContent.includes('mejFlow expects ₱100.00 in GCash')`);
+    await settled();
+    const count = (await rows()).length;
+    await fill('.bank-paste textarea', `BPI: You made a purchase of PHP 450.00 at JOLLIBEE on ${now} using your card ending in 1234.\nBDO: You transferred PHP 500.00 to GCash account 09171234567 via InstaPay on ${now}.\nYou have received PHP 500.00 of GCash from PEDRO R. on ${now}.\nYou have sent PHP 120.00 of GCash to MARIA S. on ${now}.`);
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.review-row')].map(r=>[r.querySelector('small').textContent.split(' · ')[0],r.classList.contains('review-off')])`), [['BPI', false], ['BDO', true], ['GCash', true], ['GCash', false]]);
+    await fits('Accounts');
+    await shot('accounts-1440');
+    await viewport(375); await shot('accounts-375'); await viewport(1440);
+    await click('Save 2 transactions');
+    await until(`document.querySelector('.notice')?.textContent.includes('2 transfers between your accounts noted')`);
+    await settled();
+    assert.deepEqual((await latest(2)).map(x => [x.amount, x.payment_method]), [['450.00', 'BPI'], ['120.00', 'GCash']]);
+    assert.equal((await rows()).length, count + 2);
+    // GCash: 100 + 500 in - 120 out. BDO: 9,360 - 500.
+    const list = await text('.balance-list');
+    assert.ok(list.includes('₱480.00') && list.includes('₱8,860.00') && list.includes('₱9,340.00'), list);
+    await click('Undo');
+    await settled();
+    assert.equal((await rows()).length, count);
+    assert.ok((await text('.balance-list')).includes('₱9,360.00'));
+  });
+  await check('a transfer first saved as spending is corrected when its other end arrives', async () => {
+    const now = await evaluate(`(()=>{const d=new Date();return [d.getMonth()+1,d.getDate(),d.getFullYear()].map(n=>String(n).padStart(2,'0')).join('/')})()`);
+    await fill('.bank-paste textarea', `${now} INSTAPAY TRANSFER 700.00 8,660.00`);
+    assert.ok((await text('.bank-account')).includes('BDO was used'));
+    await fill('.bank-account select', 'BPI');
+    await click('Save 1 transaction');
+    await settled();
+    const [spent] = await latest(1);
+    assert.deepEqual([spent.amount, spent.payment_method], ['700.00', 'BPI']);
+    await fill('.bank-paste textarea', `You have received PHP 700.00 of GCash from PEDRO R. on ${now}.`);
+    assert.ok((await text('.review')).includes('will no longer count as spending'));
+    await click('Note 1 transfer');
+    await settled();
+    assert.equal((await rows()).some(x => x.id === spent.id), false);
+    await click('Undo');
+    await settled();
+    assert.deepEqual((await rows()).find(x => x.id === spent.id), spent);
+  });
+  await check('"lunch gcash" waits for a GCash line', async () => {
+    await nav('Dashboard');
+    await fill(box, 'lunch gcash');
+    assert.ok((await text('.draft-wait')).includes('GCash activity'));
+    await click('Keep note');
+    await until(`document.querySelector('.waiting')?.textContent.includes('GCash')`);
+    await settled();
+    await click('×', '.waiting');
+    await settled();
   });
   await check('budgets can be added, changed and removed', async () => {
     await nav('Dashboard');
@@ -249,7 +304,7 @@ try {
   });
 
   assert.deepEqual(errors, []);
-  console.log(`${checks.length} note and BDO browser scenarios passed; no external data writes.`);
+  console.log(`${checks.length} note and bank browser scenarios passed; no external data writes.`);
   closing = true;
   await send('Browser.close').catch(() => {});
 } finally {

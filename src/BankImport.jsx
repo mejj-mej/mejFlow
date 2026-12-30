@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { expenseCategories, incomeCategories, today } from './transactions.js';
-import { MAX_BANK_TEXT, parseBank } from './bdo-parser.js';
-import { reviewLines, withKind } from './matching.js';
+import { DEFAULT_ACCOUNT, accounts } from './accounts.js';
+import { MAX_BANK_TEXT, parseBank } from './bank-parser.js';
+import { placeLines, reviewLines, withKind } from './matching.js';
 import { readExplanation } from './NoteQueue.jsx';
 import { shortDate } from './dates.js';
 import { peso } from './format.js';
@@ -15,7 +16,7 @@ function ReviewRow({ row, busy, memory, update }) {
   const editable = row.include && row.status !== 'linked';
   return <li className={`review-row${row.include ? '' : ' review-off'}`}>
     <label className="review-pick"><input type="checkbox" checked={row.include} disabled={busy} onChange={e => update({ include: e.target.checked })}/><span className="sr-only">Save {name}</span></label>
-    <div className="review-what"><b>{row.description}</b><small>{shortDate(line.date, today())}{line.dateGuessed && ' (no date found)'}</small></div>
+    <div className="review-what"><b>{row.description}</b><small>{row.account} · {shortDate(line.date, today())}{line.dateGuessed && ' (no date found)'}</small></div>
     <strong className={row.kind === 'income' ? 'positive' : ''}>{row.kind === 'income' ? '+' : '−'}{peso(line.amount)}</strong>
     {editable && <div className="review-edit">
       <input aria-label={`Note for ${name}`} placeholder="Add a note (optional)" maxLength={300} value={row.note} readOnly={busy}
@@ -27,13 +28,18 @@ function ReviewRow({ row, busy, memory, update }) {
   </li>;
 }
 
-export default function BdoImport({ initialText, items, notes, memory, busy, onImport }) {
+export default function BankImport({ initialText, items, notes, moves, memory, busy, onImport }) {
   const [text, setText] = useState(initialText), [problem, setProblem] = useState('');
   const [result, setResult] = useState(() => (initialText ? read(initialText) : null));
 
+  function review(lines, chosen) { return reviewLines(placeLines(lines, chosen), { items, notes, moves, memory }); }
   function read(value) {
     const parsed = parseBank(value, { today: today() });
-    return { ...parsed, rows: reviewLines(parsed.lines, { items, notes, memory }) };
+    return { ...parsed, chosen: '', unnamed: parsed.lines.some(line => !line.account), rows: review(parsed.lines, '') };
+  }
+  /** Another account can change what is a duplicate, so every line is looked at again. Your own edits stay. */
+  function choose(chosen) {
+    setResult(old => ({ ...old, chosen, rows: review(old.lines, chosen).map((row, i) => (old.rows[i].touched ? { ...row, note: old.rows[i].note, kind: old.rows[i].kind, category: old.rows[i].category, picked: old.rows[i].picked, touched: true } : row)) }));
   }
   function show(value) { setText(value); setProblem(''); setResult(value.trim() ? read(value) : null); }
   async function paste() {
@@ -51,14 +57,16 @@ export default function BdoImport({ initialText, items, notes, memory, busy, onI
   const rows = result?.rows ?? [];
   const chosen = useMemo(() => rows.filter(r => r.include), [rows]);
   const sum = kind => chosen.filter(r => r.kind === kind).reduce((total, r) => total + r.line.amount, 0);
-  const update = id => patch => setResult(old => ({ ...old, rows: old.rows.map(r => (r.id === id ? { ...r, ...patch } : r)) }));
-  async function save() { if (await onImport(chosen)) { setText(''); setResult(null); } }
+  const update = id => patch => setResult(old => ({ ...old, rows: old.rows.map(r => (r.id === id ? { ...r, ...patch, touched: true } : r)) }));
+  // Own transfers are noted for the balances even though they aren't ticked.
+  const transfers = useMemo(() => rows.filter(r => r.status === 'own' && !r.include && !r.recorded), [rows]);
+  async function save() { if (await onImport({ chosen, transfers })) { setText(''); setResult(null); } }
 
-  return <section className="panel bdo-import">
-    <h2>Bring in BDO activity</h2>
-    <p className="muted">Copy your alerts or transaction history from BDO and paste them here. The amounts, dates and shops are read for you.</p>
-    <div className="bdo-paste">
-      <label><span className="sr-only">BDO alerts or transaction history</span><textarea rows={result ? 3 : 6} maxLength={MAX_BANK_TEXT} value={text} readOnly={busy} placeholder={'Paste here, for example:\nYou made a purchase of PHP 185.00 at STARBUCKS on 12/30/2026'} onChange={e => show(e.target.value)}/></label>
+  return <section className="panel bank-import">
+    <h2>Bring in your activity</h2>
+    <p className="muted">Paste alerts or transaction history from {accounts.slice(0, -1).join(', ')} or {accounts.at(-1)}. The amounts, dates and shops are read for you.</p>
+    <div className="bank-paste">
+      <label><span className="sr-only">Bank or e-wallet alerts, or transaction history</span><textarea rows={result ? 3 : 6} maxLength={MAX_BANK_TEXT} value={text} readOnly={busy} placeholder={'Paste here, for example:\nYou made a purchase of PHP 185.00 at STARBUCKS on 12/30/2026'} onChange={e => show(e.target.value)}/></label>
       <div className="actions">
         <button type="button" disabled={busy} onClick={paste}>Paste</button>
         <label className="filebutton">Choose a CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" disabled={busy} onChange={pickFile}/></label>
@@ -72,20 +80,24 @@ export default function BdoImport({ initialText, items, notes, memory, busy, onI
       {result?.ignored.length > 0 && <p className="notice">Left out: {[...new Set(result.ignored)].join(' ')}</p>}
     </div>
     {rows.length > 0 && <>
+      <div className="bank-account">
+        <label>From<select disabled={busy} value={result.chosen} onChange={e => choose(e.target.value)}><option value="">{result.unnamed ? DEFAULT_ACCOUNT : [...new Set(rows.map(r => r.account))].join(', ')} (detected)</option>{accounts.map(a => <option key={a}>{a}</option>)}</select></label>
+        {result.unnamed && !result.chosen && <p className="notice">Some lines don’t say which account they’re from, so {DEFAULT_ACCOUNT} was used. Change it here if that’s wrong.</p>}
+      </div>
       <ul className="review">{rows.map(row => <ReviewRow key={row.id} row={row} busy={busy} memory={memory} update={update(row.id)}/>)}</ul>
       <div className="review-save">
-        <p><b>{chosen.length} of {rows.length}</b> selected{sum('expense') > 0 && <> · {peso(sum('expense'))} out</>}{sum('income') > 0 && <> · {peso(sum('income'))} in</>}</p>
-        <button className="primary" disabled={busy || !chosen.length} onClick={save}>{busy ? 'Saving…' : `Save ${plural(chosen.length, 'transaction')}`}</button>
+        <p><b>{chosen.length} of {rows.length}</b> selected{sum('expense') > 0 && <> · {peso(sum('expense'))} out</>}{sum('income') > 0 && <> · {peso(sum('income'))} in</>}{transfers.length > 0 && <> · {plural(transfers.length, 'transfer')} noted, not counted</>}</p>
+        <button className="primary" disabled={busy || !(chosen.length + transfers.length)} onClick={save}>{busy ? 'Saving…' : chosen.length || !transfers.length ? `Save ${plural(chosen.length, 'transaction')}` : `Note ${plural(transfers.length, 'transfer')}`}</button>
       </div>
     </>}
     <details>
       <summary>Where do I copy this from?</summary>
       <ul>
-        <li><b>Alerts:</b> copy one or more BDO text messages or emails.</li>
-        <li><b>Online banking:</b> open your account’s transactions, select the rows and copy.</li>
+        <li><b>Alerts:</b> copy one or more text messages or emails from your bank or e-wallet. You can mix accounts.</li>
+        <li><b>Online banking or app:</b> open your account’s transactions, select the rows and copy.</li>
         <li><b>Statement PDF:</b> open it, select all, copy.</li>
       </ul>
-      <p>It’s read in your browser. Card, account and reference numbers are removed, and one-time PINs are skipped. Never paste your password.</p>
+      <p>It’s read in your browser. Card, account and reference numbers are removed, and one-time PINs are skipped. Never paste your password or MPIN.</p>
     </details>
   </section>;
 }

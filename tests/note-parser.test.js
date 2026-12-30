@@ -39,6 +39,9 @@ test('dates in English and Filipino; one date covers the whole note', () => {
 });
 test('payment words set the account; BDO is the default', () => {
   assert.deepEqual(read('lunch 200 cash, netflix 549 cc, load 100 via gcash, grab 90').map(d => [d.label, d.payment]), [['Lunch', 'Cash'], ['Netflix', 'Credit card'], ['Load', 'GCash'], ['Grab', 'BDO']]);
+  assert.deepEqual(read('milk tea bpi, meds 90 metrobank, book 300 unionbank').map(d => [d.label, d.payment]), [['Milk tea', 'BPI'], ['Meds', 'Metrobank'], ['Book', 'UnionBank']]);
+  assert.equal(read('bdo to gcash 500')[0].ownMoney, true);
+  assert.equal(read('lunch gcash 120')[0].ownMoney, false);
 });
 test('income is recognised without turning purchases into income', () => {
   assert.deepEqual(read('sweldo 25k').map(d => [d.kind, d.category]), [['income', 'Salary']]);
@@ -77,6 +80,9 @@ test('the same shop is recognised through bank noise', () => {
 });
 test('pasted bank text is told apart from a note', () => {
   assert.equal(looksLikeBankText('coffee 150, grab 80'), false);
+  assert.equal(looksLikeBankText('i paid ₱150.00 for lunch with gcash and 80 for the grab home, then coffee'), false);
+  assert.equal(looksLikeBankText('You have sent PHP 150.00 of GCash to MARIA S. on 12-30-2026 10:22 AM.'), true);
+  assert.equal(looksLikeBankText('You paid P99.00 to 7-ELEVEN using your Maya Wallet on 30 Dec 2026.'), true);
   assert.equal(looksLikeBankText('BDO: You made a purchase of PHP 150.00 at STARBUCKS using your card on 12/30/2026'), true);
   assert.equal(looksLikeBankText('12/30/2026 POS GRAB 250.00 9,565.00\n12/29/2026 POS SHELL 185.00 9,815.00'), true);
 });

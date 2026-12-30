@@ -1,6 +1,7 @@
-// Reads text copied from BDO: SMS or email alerts, rows from online banking, statement text or a CSV.
+// Reads text copied from a bank or e-wallet: SMS or email alerts, rows from online banking, statement text or a CSV.
 // Everything happens in the browser. Card and account numbers are removed before a line is shown or saved.
-// BDO publishes no sample of its formats, so this looks for shapes (date, words, amount) instead of one layout.
+// No official samples of these formats were found, so this looks for shapes (date, words, amount), not one layout.
+import { detectAccount, isTransfer } from './accounts.js';
 import { makeDate, monthNames } from './dates.js';
 
 export const MAX_BANK_TEXT = 400000;
@@ -48,19 +49,20 @@ const signedCents = text => {
 
 /** Money that only moves between your own places is neither spending nor income. */
 export function ownMoneyReason(raw) {
-  if (/\b(?:cash[ -]?in|own account|between accounts|to (?:my )?savings)\b/i.test(raw)) return 'Looks like a move between your own accounts.';
-  if (/\b(?:credit card payment|card payment|payment .*credit card|cc payment)\b/i.test(raw)) return 'Looks like a credit card payment. The purchases on that card are the spending.';
+  if (/\b(?:cash[ -]?in|own account|between accounts|to (?:my )?savings|from your .{2,40} to your|to your .{2,40} from your)\b/i.test(raw)) return 'Looks like a move between your own accounts.';
+  if (/\b(?:credit card payment|card payment|payment (?:(?!\b(?:using|with|via)\b).)*credit card|cc payment)\b/i.test(raw)) return 'Looks like a credit card payment. The purchases on that card are the spending.';
   return '';
 }
 
-function makeLine({ date, today, raw, amount, kind, balance = null }) {
+function makeLine({ date, today, raw, amount, kind, balance = null, account = null }) {
   return {
-    date: date ?? today, dateGuessed: !date, raw: cleanBankText(raw).slice(0, 200) || 'BDO transaction',
-    amount, kind: kind ?? 'expense', sure: Boolean(kind), balance,
+    date: date ?? today, dateGuessed: !date, raw: cleanBankText(raw).slice(0, 200) || 'Bank transaction',
+    amount, kind: kind ?? 'expense', sure: Boolean(kind), balance, account,
   };
 }
 
 function kindFromWords(text) {
+  if (/\bsent (?:to )?you\b/i.test(text)) return 'income';
   const income = incomeWords.test(text), expense = expenseWords.test(text);
   return income === expense ? null : income ? 'income' : 'expense';
 }
@@ -173,22 +175,33 @@ function readAlert(text, today) {
   const kind = /\breceived\b(?! by)/i.test(text) ? 'income' : kindFromWords(text) ?? (expenseWords.test(text) ? 'expense' : null);
   let shop = '';
   for (const word of kind === 'income' ? ['from', 'by'] : ['at', 'to', 'from', 'for']) {
-    const found = new RegExp(String.raw`\b${word}\s+(?!your\b|you\b|the\b|a\b|account\b|card\b|php\b|₱|\d)(.{2,60}?)${alertStop}`, 'i').exec(text);
+    const found = new RegExp(String.raw`\b${word}\s+(?!your\b|you\b|the\b|a\b|account\b|card\b|php\b|₱|\d(?!\d?-?[a-z]{3}))(.{2,60}?)${alertStop}`, 'i').exec(text);
     if (found) { shop = found[1]; break; }
   }
-  const raw = /\bwithdr(?:aw(?:al|n)?|ew)\b/i.test(text) ? `ATM withdrawal ${shop}` : ownMoneyReason(text) ? text.slice(0, 120) : shop || text.slice(0, 90);
-  return makeLine({ date: findDate(text)?.date, today, raw, amount, kind });
+  if (!shop) shop = /^(?:[\w ]{2,20}:\s*)?(.{2,60}?) (?:has )?sent (?:to )?you\b/i.exec(text)?.[1] ?? '';
+  // Kept in the text so both ends of a transfer can be recognised, today or in a later paste.
+  const moved = isTransfer(text) || /\bsent\b|\breceived\b(?! by)/i.test(text);
+  const raw = /\bwithdr(?:aw(?:al|n)?|ew)\b/i.test(text) ? `ATM withdrawal ${shop}` : ownMoneyReason(text) ? text.slice(0, 120)
+    : shop ? (moved ? `Transfer ${shop}` : shop) : text.slice(0, 90);
+  // A credit card purchase is spending, but it doesn't touch the bank account's balance.
+  const onCredit = kind !== 'income' && /\bcredit card\b/i.test(text) && !ownMoneyReason(text);
+  return makeLine({ date: findDate(text)?.date, today, raw, amount, kind, account: onCredit ? 'Credit card' : detectAccount(text, kind) });
 }
 
 /**
- * Returns { lines, ignored, unread }: `ignored` says what was left out on purpose,
+ * Returns { lines, ignored, unread }. Each line has the `account` it came from, or null when the text doesn't say.
+ * `ignored` says what was left out on purpose,
  * `unread` counts rows that had an amount but could not be understood.
  */
 export function parseBank(input, { today }) {
   const text = String(input ?? '').slice(0, MAX_BANK_TEXT).replace(/\u00a0/g, ' ').replace(/^\ufeff/, '').trim();
   if (!text) return { lines: [], ignored: [], unread: 0 };
+  // Copied rows rarely name their own bank (and may name another), so only the text above them counts.
+  const all = text.split('\n'), firstRow = all.findIndex(row => findDate(row) || /\d\.\d{2}\b/.test(row));
+  const heading = all.slice(0, firstRow < 0 ? 20 : firstRow).map(row => detectAccount(row.trim())).find(Boolean) ?? null;
+  const place = lines => lines.map(line => (line.account ? line : { ...line, account: heading }));
   const table = readTable(text, today);
-  if (table) return { lines: settleKinds(table.lines), ignored: [], unread: table.unread };
+  if (table) return { lines: place(settleKinds(table.lines)), ignored: [], unread: table.unread };
 
   const hasMoney = new RegExp(money), hasCurrency = /(?:php|₱)\s?\d/i;
   const rows = [], alerts = [], ignored = [];
@@ -227,5 +240,5 @@ export function parseBank(input, { today }) {
   }
   closeBlock();
   closeMessage();
-  return { lines: [...settleKinds(rows), ...alerts], ignored, unread };
+  return { lines: place([...settleKinds(rows), ...alerts]), ignored, unread };
 }

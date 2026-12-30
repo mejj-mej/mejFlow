@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { expenseCategories, incomeCategories, today } from './transactions.js';
 import { parseNote } from './note-parser.js';
+import { DEFAULT_ACCOUNT } from './accounts.js';
 import { isOther, sameShop } from './matching.js';
 import { shortDate } from './dates.js';
 import { money } from './format.js';
@@ -35,18 +36,18 @@ export function NoteQueue({ queue, memory, busy, onExplain }) {
   const firsts = queue.filter((x, i) => queue.findIndex(y => y === x || sameShop(x, y)) === i);
   const shown = all ? firsts : firsts.slice(0, SHOWN);
   return <section className="panel queue">
-    <div className="panelhead"><h2>What were these?</h2><span>{queue.length} from BDO without a note</span></div>
+    <div className="panelhead"><h2>What were these?</h2><span>{queue.length} without a note</span></div>
     <ul>{shown.map(x => <QueueRow key={x.id} item={x} twins={queue.filter(y => y !== x && sameShop(x, y))} memory={memory} busy={busy} onExplain={onExplain}/>)}</ul>
     {firsts.length > shown.length && <button className="textbutton" onClick={() => setAll(true)}>Show {firsts.length - shown.length} more</button>}
   </section>;
 }
 
-/** Notes written before BDO told us the amount. */
-export function WaitingNotes({ notes, busy, onRemove, onOpenBdo }) {
+/** Notes written before the bank told us the amount. */
+export function WaitingNotes({ notes, busy, onRemove, onOpenBank }) {
   if (!notes.length) return null;
   return <section className="panel waiting">
-    <div className="panelhead"><h2>Waiting for an amount</h2>{onOpenBdo && <button className="textbutton" disabled={busy} onClick={onOpenBdo}>Bring in BDO activity →</button>}</div>
-    <ul>{notes.map(n => <li key={n.id}><div><b>{n.label}</b><small>{n.category} · {shortDate(n.date, today())}</small></div><button className="delete" disabled={busy} aria-label={`Remove note ${n.label}`} onClick={() => onRemove(n.id)}>×</button></li>)}</ul>
-    <p className="muted">Kept in this browser until a BDO line fits.</p>
+    <div className="panelhead"><h2>Waiting for an amount</h2>{onOpenBank && <button className="textbutton" disabled={busy} onClick={onOpenBank}>Bring in activity →</button>}</div>
+    <ul>{notes.map(n => <li key={n.id}><div><b>{n.label}</b><small>{n.payment ?? DEFAULT_ACCOUNT} · {n.category} · {shortDate(n.date, today())}</small></div><button className="delete" disabled={busy} aria-label={`Remove note ${n.label}`} onClick={() => onRemove(n.id)}>×</button></li>)}</ul>
+    <p className="muted">Kept in this browser until a line from that account fits.</p>
   </section>;
 }

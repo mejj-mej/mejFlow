@@ -1,11 +1,9 @@
-// Balance check: compares your real BDO balance with what mejFlow has recorded, then lets a note
-// explain the difference. All amounts here are integer cents.
+// Balance check: compares the real balance of one account with what mejFlow has recorded, then lets a
+// note explain the difference. All amounts here are integer cents.
+import { accountOf } from './accounts.js';
 import { cents } from './transactions.js';
 
-/** Cash, e-wallet and credit card entries don't change the BDO balance. Unspecified ones are assumed to. */
-export const affectsBank = x => !/cash|maya|credit|grab ?pay|shopee ?pay|wallet/i.test(x.payment_method ?? '');
-
-const netSince = (items, date) => items.filter(x => x.transaction_date >= date && affectsBank(x))
+const netSince = (items, date, account) => items.filter(x => x.transaction_date >= date && accountOf(x) === account)
   .reduce((sum, x) => sum + (x.kind === 'income' ? 1 : -1) * cents(x.amount), 0);
 
 /** Accepts "12,345.60", "₱500" or "0". Returns cents, or null when it isn't an amount. */
@@ -14,9 +12,12 @@ export function readBalance(text) {
   return /^\d{1,10}(\.\d{1,2})?$/.test(plain) ? Math.round(Number(plain) * 100) : null;
 }
 
-/** `counted` remembers what was already recorded that day, so only later changes count. */
-export const makeAnchor = (balance, items, date) => ({ balance, date, counted: netSince(items, date) });
-export const expectedBalance = (anchor, items) => anchor.balance + netSince(items, anchor.date) - anchor.counted;
+/**
+ * `counted` remembers what was already recorded that day, so only later changes count.
+ * `items` must include your own transfers (`moves`), which change a balance without being spending.
+ */
+export const makeAnchor = (balance, items, date, account) => ({ balance, date, counted: netSince(items, date, account) });
+export const expectedBalance = (anchor, items, account) => anchor.balance + netSince(items, anchor.date, account) - anchor.counted;
 
 /**
  * Spreads an unexplained amount over the things named in a note.

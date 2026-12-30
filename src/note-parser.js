@@ -1,14 +1,14 @@
 // Turns a loose note ("oh i spent 150 on coffee, grab home 89 kahapon") into transaction drafts.
 // Pure rules, no AI and no network. Every draft is shown to the user before anything is saved.
 import { normalize } from './category-words.js';
+import { DEFAULT_ACCOUNT, accounts, anyAccount, mentionsAccount } from './accounts.js';
 import { addDays, makeDate, monthNames, recentDate, weekday } from './dates.js';
 
-export const DEFAULT_PAYMENT = 'BDO';
 const MAX_ENTRIES = 12;
 
 const payments = [
-  ['Credit card', /credit card|\bcc\b/], ['GCash', /g-?cash/], ['Maya', /pay ?maya|maya/], ['Bank transfer', /bank transfer|insta ?pay|pesonet/],
-  ['BDO', /bdo|debit card|debit/], ['Cash', /cash|barya/],
+  ['Credit card', /credit card|\bcc\b/], ['GCash', /g-?cash/], ['Maya', /pay ?maya|maya/], ['BPI', /bpi/], ['Metrobank', /metro ?bank/], ['UnionBank', /union ?bank/],
+  ['BDO', /bdo|debit card|debit/], ['Bank transfer', /bank transfer|insta ?pay|pesonet/], ['Cash', /cash|barya/],
 ];
 const dayWords = [
   [/\b(?:the day before yesterday|kamakalawa|noong isang araw|the other day)\b/, 2],
@@ -23,7 +23,7 @@ const numberNames = [[/\b7[\s-]?(?:eleven|11)\b|\b711\b/gi, 'seven-eleven'], [/\
 
 const incomeCue = /\b(?:got paid|paid me|received|natanggap|sweldo|sahod|salary|payday|payroll|kumita|kinita|earned|refund(?:ed)?|cashback|reimburse(?:d|ment)?|aguinaldo|ampao|bonus|thirteenth month|dividends?|benta|raket|allowance from|gift from|commission|interest)\b|^\s*\+/i;
 const expenseCue = /\b(?:i paid|spent|spend|bought|gave|bumili|binili|nagbayad|binayaran|binigay|gastos|gumastos|ginastos|for (?:my )?client)\b/i;
-const ownMoney = /\b(?:cash[ -]?in|top[ -]?up to|transfer(?:red)? to (?:my|own|savings)|moved? to (?:my )?savings|lipat|to my (?:savings|gcash|maya))\b/i;
+const ownMoney = new RegExp(`\\b(?:cash[ -]?in|top[ -]?up to|transfer(?:red)? to (?:my|own|savings)|moved? to (?:my )?savings|lipat|to my (?:savings|${anyAccount})|(?:${anyAccount}) to (?:my )?(?:${anyAccount}))\\b`, 'i');
 
 const edgeWords = 'oh|ah|um|uh|hey|so|ok|okay|also|then|i|im|ive|just|have|had|was|my|the|a|an|this|that|it|some|spent|spend|spending|paid|pay|bought|buy|got|gave|used|for|on|of|to|at|in|is|by|via|using|with|from|and|worth|cost|costs|around|about|like|nag|nag-?|bumili|binili|bili|nagbayad|bayad|binayaran|gumastos|gastos|ginastos|ako|ko|ng|sa|ang|yung|para|lang|po|na|received|natanggap|pesos?|php|pero|tapos|noong|nung|last|each';
 const leading = new RegExp(`^(?:(?:${edgeWords})(?=$|[\\s,.!:-])|[\\s,.!:;+\\-–—=]+)`, 'i');
@@ -147,7 +147,7 @@ export function parseNote(input, { today, memory }) {
     const guess = memory.category(label || part, kind);
     return {
       label, amount: amount?.cents ?? null, kind, category: guess.category, from: guess.from,
-      date: date ?? shared ?? today, payment: payment ?? DEFAULT_PAYMENT, ownMoney: moving,
+      date: date ?? shared ?? today, payment: payment ?? DEFAULT_ACCOUNT, ownMoney: moving,
     };
   })).filter(draft => draft.label || draft.amount).slice(0, MAX_ENTRIES);
 }
@@ -156,7 +156,10 @@ export function parseNote(input, { today, memory }) {
 export function looksLikeBankText(text) {
   const value = String(text ?? '');
   const rows = value.split('\n').filter(line => /^\s*(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|[a-z]{3,9}\.? \d{1,2},? \d{4})\b.*\d\.\d{2}/i.test(line));
-  return rows.length >= 2 || (value.length > 60 && /\bbdo\b/i.test(value) && /(?:php|₱)\s?[\d,]+\.\d{2}/i.test(value) && /\b(?:account|card|transaction|ref)/i.test(value));
+  if (rows.length >= 2) return true;
+  // Banks write to "you"; people writing a note say "I" or nothing.
+  return value.length > 45 && /(?:php|₱|\bp)\s?[\d,]+\.\d{2}/i.test(value) && accounts.some(account => mentionsAccount(value, account))
+    && /\b(?:you(?:'ve|’ve| have)? (?:successfully )?(?:made|paid|sent|received|withdrew|transferred)|(?:was|were|has been|have been) (?:\w+ )?(?:charged|credited|debited|received|sent)|your (?:card|account|acct)|sent you|ref(?:erence)?\.? no)/i.test(value);
 }
 
 export const sameLabel = (a, b) => normalize(a) === normalize(b);

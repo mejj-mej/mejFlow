@@ -1,19 +1,22 @@
 import { useMemo, useRef, useState } from 'react';
 import { addTransactions, removeTransactions, saveTransaction } from './data.js';
 import { makeAnchor } from './balance.js';
-import { explainLine, needsNote, toImport } from './matching.js';
+import { accountOf } from './accounts.js';
+import { explainLine, itemToMove, needsNote, toImport, toMove } from './matching.js';
 import { buildMemory } from './memory.js';
-import { browserStorage, createNoteStore } from './note-store.js';
+import { browserStorage, createNoteStore, emptyStore } from './note-store.js';
 import { payload, today } from './transactions.js';
 
 const MAX_IMPORT = 500;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// What an undo needs to put a removed transaction back as it was.
+const withoutOwner = ({ user_id, updated_at, ...row }) => row;
 const toRow = d => ({
   ...payload({ date: d.date, merchant: d.label, amount: (d.amount / 100).toFixed(2), category: d.category, type: d.kind === 'income' ? 'Income' : 'Expense', note: '', payment: d.payment }),
   source: 'manual',
 });
 
-/** Everything the note box, BDO import and balance check can save. `mutate` handles the lock, messages and reload. */
+/** Everything the note box, bank import and balance check can save. `mutate` handles the lock, messages and reload. */
 export default function useNotes({ userId, scope, items, mutate }) {
   const store = useMemo(() => createNoteStore(userId, browserStorage), [userId]);
   const [local, setLocal] = useState(() => store.load());
@@ -29,10 +32,10 @@ export default function useNotes({ userId, scope, items, mutate }) {
   const putBack = done => Promise.allSettled(done.map(({ item, values }) => saveTransaction(userId, Object.fromEntries(Object.keys(values).map(key => [key, item[key]])), item.id)));
 
   /**
-   * Changes first, new rows last and in one request. If anything fails, the earlier steps are put back,
+   * Changes first, then new rows in one request, then removals. If anything fails, the earlier steps are put back,
    * so trying again never adds a transaction twice. Returns the function that undoes all of it.
    */
-  async function apply({ changes = [], rows = [], next }) {
+  async function apply({ changes = [], rows = [], removals = [], next }) {
     const before = latest.current, done = [];
     let created = [];
     try {
@@ -44,13 +47,21 @@ export default function useNotes({ userId, scope, items, mutate }) {
       }
       scope.assert();
       if (rows.length) created = await addTransactions(userId, rows);
+      if (removals.length) {
+        scope.assert();
+        await removeTransactions(userId, removals.map(x => x.id));
+      }
     } catch (error) {
-      if (scope.current()) await putBack(done);
+      if (scope.current()) {
+        if (created.length) await removeTransactions(userId, created.map(x => x.id)).catch(() => {});
+        await putBack(done);
+      }
       if (next) keep(before);
       throw error;
     }
     return async () => {
       scope.assert();
+      if (removals.length) await addTransactions(userId, removals.map(withoutOwner));
       if (created.length) await removeTransactions(userId, created.map(x => x.id));
       await putBack(done);
       if (next) keep(before);
@@ -61,8 +72,8 @@ export default function useNotes({ userId, scope, items, mutate }) {
     return mutate(() => apply({
       rows: entries.map(toRow),
       changes: links.map(({ item, draft }) => ({ item, values: explainLine(item, draft, draft.label) })),
-      next: waiting.length ? { notes: [...waiting.map(d => ({ id: crypto.randomUUID(), text: d.label, label: d.label, category: d.category, kind: d.kind, date: d.date })), ...latest.current.notes] } : undefined,
-    }), [entries.length && `${plural(entries.length, 'transaction')} saved.`, links.length && `${plural(links.length, 'note')} added to BDO activity.`, waiting.length && `${plural(waiting.length, 'note')} waiting for an amount.`].filter(Boolean).join(' '));
+      next: waiting.length ? { notes: [...waiting.map(d => ({ id: crypto.randomUUID(), text: d.label, label: d.label, category: d.category, kind: d.kind, date: d.date, payment: d.payment })), ...latest.current.notes] } : undefined,
+    }), [entries.length && `${plural(entries.length, 'transaction')} saved.`, links.length && `${plural(links.length, 'note')} added to bank activity.`, waiting.length && `${plural(waiting.length, 'note')} waiting for an amount.`].filter(Boolean).join(' '));
   }
 
   const explain = (lines, draft, text) => mutate(
@@ -70,27 +81,36 @@ export default function useNotes({ userId, scope, items, mutate }) {
     `“${draft.label}” added${lines.length > 1 ? ` to ${lines.length} transactions` : ''}. mejFlow will remember this shop.`,
   );
 
-  function importLines(chosen) {
+  /** `chosen` become transactions. `transfers` are own money: noted here for the balances, never as spending. */
+  function importLines({ chosen, transfers }) {
     const fresh = chosen.filter(r => r.status !== 'linked'), linked = chosen.filter(r => r.status === 'linked');
     const used = new Set(chosen.map(r => r.noteId).filter(Boolean));
+    const removals = transfers.map(r => r.other).filter(Boolean);
+    const moves = [...transfers.map(r => toMove(r.line)), ...removals.map(itemToMove)];
+    const next = {
+      ...(used.size ? { notes: latest.current.notes.filter(n => !used.has(n.id)) } : {}),
+      ...(moves.length ? { moves: [...moves, ...latest.current.moves] } : {}),
+    };
     return mutate(() => {
       if (fresh.length > MAX_IMPORT) throw new Error(`choose ${MAX_IMPORT} transactions or fewer at a time.`);
       return apply({
-        rows: fresh.map(toImport), changes: linked.map(r => ({ item: r.item, values: { merchant: r.line.raw } })),
-        next: used.size ? { notes: latest.current.notes.filter(n => !used.has(n.id)) } : undefined,
+        rows: fresh.map(toImport), removals,
+        changes: linked.map(r => ({ item: r.item, values: { merchant: r.line.raw, ...(accountOf(r.item) !== r.account ? { payment_method: r.account } : {}) } })),
+        next: Object.keys(next).length ? next : undefined,
       });
-    }, [fresh.length && `${plural(fresh.length, 'transaction')} added from BDO.`, linked.length && `${linked.length} matched to what you already typed.`].filter(Boolean).join(' '));
+    }, [fresh.length && `${plural(fresh.length, 'transaction')} added.`, linked.length && `${linked.length} matched to what you already typed.`, moves.length && `${plural(transfers.length, 'transfer')} between your accounts noted.`].filter(Boolean).join(' '));
   }
 
-  function saveBalance({ balance, entries }) {
+  function saveBalance({ account, balance, entries }) {
     return mutate(() => {
       const rows = entries.map(toRow);
-      return apply({ rows, next: { anchor: makeAnchor(balance, [...items, ...rows], today()) } });
-    }, entries.length ? `${plural(entries.length, 'transaction')} saved. Your balance matches.` : 'Balance saved.');
+      return apply({ rows, next: { anchors: { ...latest.current.anchors, [account]: makeAnchor(balance, [...items, ...latest.current.moves, ...rows], today(), account) } } });
+    }, entries.length ? `${plural(entries.length, 'transaction')} saved. Your ${account} balance matches.` : `${account} balance saved.`);
   }
 
   const removeNote = id => mutate(() => apply({ next: { notes: latest.current.notes.filter(n => n.id !== id) } }), 'Note removed.');
-  const clearDevice = () => mutate(() => apply({ next: { notes: [], anchor: null } }), 'Waiting notes and balance check removed from this browser.');
+  const clearDevice = () => mutate(() => apply({ next: emptyStore() }), 'Waiting notes, balance checks and transfers removed from this browser.');
 
-  return { ...local, memory, queue, saveNote, explain, importLines, saveBalance, removeNote, clearDevice };
+  const hasLocal = local.notes.length + local.moves.length + Object.keys(local.anchors).length > 0;
+  return { ...local, hasLocal, memory, queue, saveNote, explain, importLines, saveBalance, removeNote, clearDevice };
 }
