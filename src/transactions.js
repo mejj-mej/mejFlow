@@ -1,5 +1,7 @@
+import {categoryFromWords} from './category-words.js';
 export const expenseCategories = ['Groceries','Food & Dining','Transportation','Shopping','Bills & Utilities','Rent & Housing','Health','Entertainment','Education','Subscriptions','Personal Care','Other'];
 export const incomeCategories = ['Salary','Freelance','Business Income','Allowance','Commission','Interest','Gifts','Other Income'];
+export const paymentMethods = ['BDO','Cash','GCash','Maya','Credit card','Bank transfer','Other'];
 export const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 export const blank = () => ({date:today(),merchant:'',amount:'',category:'Other',type:'Expense',note:'',payment:''});
 export function cents(value) {
@@ -27,13 +29,4 @@ export function summarize(items) {
  const groups=new Map(); items.filter(x=>x.kind==='expense').forEach(x=>groups.set(x.category,(groups.get(x.category)||0)+cents(x.amount)));
  return {income:income/100,expense:expense/100,totals:[...groups].map(([name,total])=>({name,total:total/100})).sort((a,b)=>b.total-a.total)};
 }
-export function suggestExpenseCategory(value){
- const text=value.toLowerCase();
- if(/grocery|supermarket|puregold|savemore|milk|bread|egg/.test(text))return 'Groceries';
- if(/coffee|cafe|jollibee|mcdonald|restaurant|food|burger/.test(text))return 'Food & Dining';
- if(/grab|fuel|gas|petron|shell|bus|transport/.test(text))return 'Transportation';
- if(/electric|water|internet|globe|pldt|bill/.test(text))return 'Bills & Utilities';
- if(/pharmacy|mercury|hospital|clinic/.test(text))return 'Health';
- if(/shopee|lazada|mall|store/.test(text))return 'Shopping';
- return 'Other';
-}
+export const suggestCategory=(value,kind='expense')=>categoryFromWords(value,kind)?.category??(kind==='income'?'Other Income':'Other');
