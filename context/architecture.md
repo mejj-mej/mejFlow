@@ -16,7 +16,8 @@ index.html → src/main.jsx
     session    → <AccountApp key={scope.id}>  (remounts when the account changes)
         loadAccount() (data.js): paginated reads (500 rows per page) of transactions, receipts, monthly_budgets
         useWarranties() → warranty-data.js: warranties loaded independently
-        Tabs (useState): Dashboard · Transactions · Add Transaction · Scan Receipt · Receipts · Warranties · Settings
+        useNotes(): memory (learned from history), unexplained BDO lines, waiting notes, balance check
+        Tabs (useState): Dashboard · Transactions · BDO · Receipts · Warranties · Settings (menu), plus Add Transaction · Scan Receipt · Budgets
 ```
 
 ## Module map
@@ -33,10 +34,22 @@ index.html → src/main.jsx
 | `src/useWarranties.js` | Warranty loading hook with request versioning |
 | `src/Warranties.jsx`, `src/WarrantyForm.jsx` | Warranty page, editor, reusable fields |
 | `src/TransactionForm.jsx`, `src/Icon.jsx` | Shared form; inline SVG icons |
+| `src/note-parser.js` | Pure: a typed note → drafts (label, amount, date, payment, category) |
+| `src/category-words.js`, `src/memory.js` | Pure: keyword list; habits, shops and usual prices learned from saved transactions |
+| `src/bdo-parser.js` | Pure: pasted BDO text or CSV → lines, with private numbers removed |
+| `src/matching.js` | Pure: pairs notes with bank lines, finds repeats, builds import rows |
+| `src/balance.js`, `src/insights.js`, `src/dates.js`, `src/format.js` | Pure: balance check, dashboard sums, calendar math, peso formatting |
+| `src/note-store.js` | Waiting notes and last balance check in localStorage, one key per account |
+| `src/useNotes.js` | Every save for the features above. Changes run first, new rows last in one insert, and a failure puts earlier steps back |
+| `src/Dashboard.jsx`, `QuickNote.jsx`, `NoteQueue.jsx`, `BdoImport.jsx`, `BalanceCheck.jsx`, `Budgets.jsx`, `DailyChart.jsx` | The screens for the above; styles in `src/notes.css` |
 | `src/password.js` | Sign-up password rule mirroring the Supabase Auth policy (min 10, lower/upper/digit). Keep in sync with the dashboard. |
 | `src/auth-flow.js` | Pure auth helpers: sign-up outcome (session vs check-email), rate-limit detection, plain-language error mapping, resend cooldown (60 s) |
 | `scripts/public-env.mjs` | Runs before Vite: allows only the 2 VITE_ variables, rejects secret or JWT shapes |
 | `scripts/verify-*.mjs`, `scripts/fixtures/supabase-ui.js` | Isolated database (PGlite) and Edge-browser verifiers with a fake Supabase |
+
+## How BDO lines are stored
+
+No schema change was needed. An imported line is a `transactions` row with `source = 'import'`, the cleaned bank text in `merchant`, your words in `description`, and your note in `notes`. `notes` empty and category Other means it still needs a note. Repeats are found by same amount, type, bank text and date.
 
 ## Database (Supabase project ref `syvvocztwlvdiyzgwtxq`, ap-southeast-1, Postgres 17)
 

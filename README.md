@@ -33,9 +33,12 @@ Open the local address printed by Vite (usually `http://localhost:5173`). Create
 
 ## Explore the app
 
-- **Dashboard:** View monthly income, spending, net cash flow, and remaining budget.
+- **Quick notes:** Type "oh I spent 150 on coffee, grab home 89 kahapon" and it becomes two sorted transactions. English and Filipino both work.
+- **BDO:** Paste your BDO alerts or transaction history. It fills in the amounts, pairs them with your notes, and skips anything already saved.
+- **Balance check:** Type your BDO balance now and then. mejFlow finds what isn't recorded yet, and one note explains it.
+- **Dashboard:** View monthly income, spending, net cash flow, daily spending, budgets, and bills that repeat.
 - **Transactions:** Add, edit, filter, and export finance records.
-- **Scan Receipt / Receipts:** Attach and privately access proof-of-purchase documents; receipt information is reviewed manually, not extracted by AI.
+- **Receipts:** Attach and privately access proof-of-purchase documents; receipt information is reviewed manually, not extracted by AI.
 - **Warranties:** Link multiple products to a receipt, calculate warranty expiry, use an official-date override, and filter active, expiring-soon, or expired coverage.
 
 **Automated checks:** `npm test` and `npm run build`. These do not replace testing with an authenticated Supabase account.

@@ -2,17 +2,17 @@
 
 Update this file after every meaningful change. Date every entry. Say how it was verified, or mark it **unverified**.
 
-_Last updated: 2026-12-06. Context system created after the Codex → Claude Code handoff audit (2026-11-21)._
+_Last updated: 2026-12-31. Context system created after the Codex → Claude Code handoff audit (2026-11-21)._
 
 ## Snapshot
 
-| Item | State (2026-12-06) |
+| Item | State (2026-12-31) |
 |---|---|
-| Local branch | `style/background-gradient` (based on `style/auth-email-placeholder`), committed and pushed 2026-12-06; PR into `main` to open after PR #2 merges. `origin/main` @ `ca16769` (merge of PR #1). Docs follow-up commits are on `style/auth-email-placeholder`, waiting for **PR #2**. |
-| Pull requests | Opened and merged by the owner on GitHub (`gh` CLI isn't installed). **PR #1** (email placeholder, `9a3d5c5`) merged 2026-12-06 as `ca16769`. **PR #2** = docs follow-up on the same branch: https://github.com/mejj-mej/finflow/compare/main...style/auth-email-placeholder |
-| Remote | `origin` = github.com/mejj-mej/finflow |
+| Local branch | `feature/bdo-quick-notes`, created from `origin/main` @ `9da63c1`. Committed and pushed 2026-12-31, **not merged**. |
+| Pull requests | #1, #2 and #3 are merged into `origin/main` (checked 2026-12-31). The old branches `style/auth-email-placeholder` and `style/background-gradient` can be deleted. |
+| Remote | `origin` = github.com/mejj-mej/finflow, now renamed to github.com/mejj-mej/mejFlow (GitHub redirects the old address) |
 | Supabase | Project `syvvocztwlvdiyzgwtxq` **ACTIVE_HEALTHY** (checked 2026-12-06). Free plan: it may pause again after inactivity. |
-| Tests | `npm test` 36/36 · `npm run test:db` 12/12 · `test:ui` pass · `test:warranty-ui` 13/13 · build passes (2026-12-06) · `npm audit` 0 vulnerabilities (2026-11-21) |
+| Tests | `npm test` 78/78 · `npm run test:db` 12/12 · `test:ui` pass · `test:warranty-ui` 13/13 · `test:notes-ui` 12/12 · build passes (2026-12-31) · `npm audit` 0 vulnerabilities (2026-11-21) |
 | Not run | Live authenticated tests (sign-up, two-account CRUD and Storage) |
 
 ## Blockers
@@ -22,6 +22,11 @@ _Last updated: 2026-12-06. Context system created after the Codex → Claude Cod
 3. ~~Git email check~~: resolved 2026-11-21. The owner confirmed the Git author email is verified on GitHub.
 
 ## Current work
+
+- [x] **Quick notes and BDO activity** (owner request 2026-12-31: "I don't want to type how much I spend, just a note"). Built and checked with fake data only.
+  - [x] Note box, BDO reader, note matching, "What were these?" questions, balance check, budgets screen, daily chart, repeating payments, undo
+  - [x] Payment method dropdown (was planned; old free-text values are kept)
+  - [ ] **Not verified:** real BDO text, a signed-in Supabase account, a real phone
 
 - [x] **Password policy (Option B + C docs) — done 2026-11-21, committed as `5d6ec50`, merged into `main` and pushed to `origin/main`.** Owner set Supabase to min 10 chars + lowercase, uppercase and digits.
   - [x] `src/password.js` (single source of the rule) + sign-up validation in `src/main.jsx` (sign-in unchanged at 6)
@@ -38,9 +43,15 @@ _Last updated: 2026-12-06. Context system created after the Codex → Claude Cod
   - [x] Extra one-off browser check (scratchpad, fixture only): countdown ticks; clicks during cooldown send nothing; Resend unlocks at 60 s; a double-click sends once and restarts the cooldown; "Use a different email" returns to sign-up with the password cleared.
   - [ ] **Not verified live:** real Supabase sign-up, resend and rate-limit responses (would send real emails).
 
+## Next session: start here
+
+1. **Try it with real BDO text.** The reader was built without an official BDO sample. If a line is missed or read wrong, add its shape (with fake names and numbers) to `tests/bdo.test.js`, then fix `src/bdo-parser.js`.
+2. **Merge** `feature/bdo-quick-notes` into `main`: open the PR on GitHub, or ask Claude to merge it.
+3. Then decide on: a small Supabase table so waiting notes and the balance check follow the account to other devices (needs a migration), and forwarding BDO alerts from the phone automatically (needs hosting and an Edge Function).
+
 ## Planned (owner requests)
 
-- [ ] **Payment method as a dropdown instead of free text** (requested 2026-11-21, not started; needs approval before implementation)
+- [x] **Payment method as a dropdown instead of free text** (requested 2026-11-21, done 2026-12-31 with BDO, Cash, GCash, Maya, Credit card, Bank transfer, Other)
   - Today: free-text input in `src/TransactionForm.jsx` (optional, max 100 chars) → `transactions.payment_method` (nullable `text`, no constraint).
   - Owner to confirm the option list. Suggested: Cash, Debit card, Credit card, Bank transfer, E-wallet (GCash/Maya), Other.
   - Keep it optional (a "Not specified" choice) and keep existing free-text values when editing old records, the same way legacy categories are kept.
@@ -86,7 +97,8 @@ _Last updated: 2026-12-06. Context system created after the Codex → Claude Cod
 | Low | `npm run test:db` checks only the warranty migration; a full-replay check (base + warranty) exists only as a scratchpad script. Consider adding it to `scripts/` (needs approval). |
 | High | `main.jsx` written as one giant minified-style file; no ESLint or Prettier |
 | Medium | No router: no URLs, back button doesn't work, refresh goes back to Dashboard |
-| Medium | Budget card has no UI for creating budgets |
+| ~~Medium~~ | ~~Budget card has no UI for creating budgets~~: resolved 2026-12-31 (`src/Budgets.jsx`) |
+| Medium | Waiting notes and the balance check live in localStorage, so they don't follow the account to another device |
 | Medium | Editing a transaction doesn't update its receipt's merchant, date or total, so warranty "Purchased" dates go stale |
 | Medium | No password reset, change password or account deletion |
 | Low | Receipt delete removes the file before the row, so a row can be left pointing at a missing file |
@@ -94,7 +106,7 @@ _Last updated: 2026-12-06. Context system created after the Codex → Claude Cod
 | Info | Supabase default privileges still grant everything on **new** public tables; each new-table migration must revoke and re-grant explicitly |
 | Accepted | Leaked-password protection disabled: **accepted limitation, not resolved** (2026-11-21). Needs Supabase Pro; the project stays on Free. Mitigated by the 10-char + lower/upper/digit policy. The advisor warning will remain. Revisit before real users. See `SECURITY.md`. |
 | Low | `receipts` FK `receipt_tx_own` has no covering index (performance advisor, INFO). `warranties_receipt_idx` reported unused: keep it, it supports the cascade. |
-| Low | Header month picker and "+ Add transaction" shown on every tab; "Loading your account?" typo; hardcoded "CLOUD CONNECTED" |
+| Low | Hardcoded "CLOUD CONNECTED"; "+ Add transaction" shown on every tab |
 | Low | Design token gaps (see ui-context.md). The "AI" badge was removed with the mejFlow rename (2026-12-06); the footer still says "No AI OCR" |
 | Low | SECURITY.md and the Codex audit name the old repo `mejj-mej/-finflow`; local README is out of date |
 | Info | Warranty receipt filter stays set between visits; single 494 kB JS chunk |
@@ -142,3 +154,6 @@ _Last updated: 2026-12-06. Context system created after the Codex → Claude Cod
 - 2026-12-06: Owner request "add the dots": the background dot grain now matches the reference image. Measured the image's grain (autocorrelation: ~6.7px spacing, dots ~10 luminance steps darker), then matched it in a test render (7px grid, 0.7px dots, 6% Plum). Removed the centre fade mask and the `--texture-mask` token so the dots cover the whole background evenly. Checks: `npm test` 36/36, build passes, `test:ui` pass twice in a row (one earlier run failed, most likely Vite's first-start dependency reload; not reproduced), `test:warranty-ui` 13/13, header contrast unchanged (4.71:1), 8× zoom of the app screenshot confirms the grid. Committed on `style/background-gradient` and pushed (PR not yet opened).
 - 2026-12-06: Owner request: scale the dot pattern up. Doubled both spacing and dot size: 14px grid, 2.8px dots (new `--canvas-dot-size` token), still 6% Plum. Now visible between cards and behind the header. Checks: `npm test` 36/36, build passes, `test:ui` pass (texture `1.4px`/`1.8px` radius, 0 runtime errors), screenshots checked. Committed on `style/background-gradient` and pushed (PR not yet opened).
 - 2026-12-06: Owner request: rename the app to **mejFlow** and remove logos for now. Changed the sign-in card brand, sidebar brand (◈ mark and "AI" badge removed), footer ("mejFlow · MVP v0.2 · …"), `<title>` ("mejFlow — Personal Finance") and the CSV file name (`mejflow-transactions.csv`). Removed the unused `.mark` / `.brand em` CSS, and the sidebar brand is hidden under 1024px. Internal identifiers stay `finflow` (bucket, DB function, test hooks, repo). Checks: `npm test` 36/36, build passes, `test:ui` pass (no overflow at 6 widths, 0 runtime errors), `test:warranty-ui` 13/13, screenshots checked (sign-in, dashboard). Committed on `style/background-gradient` and pushed (PR not yet opened).
+
+- 2026-12-06: Session paused by the owner. The owner said both PRs were merged, but a check showed nothing new in `origin/main` (still `ca16769`) and no PR besides #1 exists, so the pull and branch deletion were **not** done. The working tree was clean at `d79b053` before this tracker update. Added a "Next session: start here" section.
+- 2026-12-31: Added quick notes, BDO activity import, balance check, budgets screen and the new dashboard panels on `feature/bdo-quick-notes`. No migration, no new package, no live data touched. Scan Receipt moved from the menu to a button on Receipts, to make room for BDO. Checks: see the Tests row above; screenshots reviewed at 375 and 1440.

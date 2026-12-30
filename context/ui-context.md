@@ -48,7 +48,7 @@ Page background (`body::before`, changed 2026-12-06 by owner request): a soft **
 
 ## CSS files
 
-`tokens.css` (tokens only) → `style.css` (base, shell, dashboard, table) → `phase2.css` (auth, forms, upload) → `warranties.css` (warranty components; best token usage, use it as the model).
+`tokens.css` (tokens only) → `style.css` (base, shell, dashboard, table) → `phase2.css` (auth, forms, upload) → `warranties.css` (warranty components; best token usage, use it as the model) → `notes.css` (notes, BDO, balance, budgets, dashboard panels).
 
 ## Known inconsistencies (fix gradually and keep the look)
 
@@ -68,6 +68,11 @@ Page background (`body::before`, changed 2026-12-06 by owner request): a soft **
 - **Sign-up confirmation** (`.auth-confirm`, `.auth-confirm-actions`, phase2.css): replaces the form after a sign-up that needs email confirmation. It reuses the auth card. The heading gets focus (no visible outline on the heading). A primary "Back to sign in" and a secondary "Resend email" (disabled with a countdown during the 60 s cooldown) sit side by side and grow to fill the row. A text button "Use a different email" sits below. Copy stays neutral about whether the address exists.
 
 - **Auth placeholders** (`.authbox input::placeholder`, phase2.css): the email field shows "Enter your email address" in `--text-placeholder` at 60% (lighter than elsewhere, by owner request). Acceptable because the visible "Email" label stays. Other placeholders in the app use the full `--text-placeholder`.
+
+- **Quick note** (`.quicknote`, notes.css): the main action on the dashboard, so it comes first and has the largest input. Drafts appear under it while typing: name, choices and amount on one line from 1024px, stacked below that.
+- **Daily chart** (`.daily`): one colour, today in Violet. The line above the chart shows the active day, for mouse, touch and arrow keys, so there is no floating tooltip.
+- **Category bars** always show the share of all spending, in one colour. Budgets are written under the bar, never as a second scale.
+- **Menu:** six items at most, so each stays 44px wide on a 320px phone. Scan Receipt opens from Receipts and Budgets from the budget card.
 
 ## Accessibility baseline (keep it)
 
