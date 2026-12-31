@@ -8,7 +8,7 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 
 | Item | State (2026-12-31) |
 |---|---|
-| Local branch | `feature/quick-notes` (renamed here and on GitHub from `feature/bdo-quick-notes`, 2026-12-31), created from `origin/main` @ `9da63c1`. Quick notes, account activity for any bank, Can I afford, utang, weekly recap and the split build are all on it. **Not merged.** |
+| Local branch | `main`. `feature/quick-notes` (quick notes, account activity for any bank, main account, Can I afford, utang, weekly recap, split build) was merged 2026-12-31 and deleted here and on GitHub. |
 | Pull requests | #1, #2 and #3 are merged into `origin/main` (checked 2026-12-31). The old branches `style/auth-email-placeholder` and `style/background-gradient` can be deleted. |
 | Remote | `origin` = github.com/mejj-mej/finflow, now renamed to github.com/mejj-mej/mejFlow (GitHub redirects the old address) |
 | Supabase | Project `syvvocztwlvdiyzgwtxq` **ACTIVE_HEALTHY** (checked 2026-12-06). Free plan: it may pause again after inactivity. |
@@ -63,7 +63,7 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 ## Next session: start here
 
 1. **Try it with real bank text.** The reader was built without official samples from any bank or e-wallet. If a line is missed or read wrong, add its shape (with fake names and numbers) to `tests/bank.test.js`, then fix `src/bank-parser.js` (or `src/accounts.js` if the account was wrong).
-2. **Merge** `feature/quick-notes` into `main`: open the PR on GitHub, or ask Claude to merge it.
+2. ~~Merge `feature/quick-notes` into `main`~~: done 2026-12-31. Start new work on a new branch from `main`.
 3. Then decide on: a small Supabase table so the main account, waiting notes, balance checks, own transfers and the **utang list** (the most important one to keep safe) follow the account to other devices (needs a migration), and forwarding bank alerts from the phone automatically (needs hosting and an Edge Function).
 
 ## Planned (owner requests)
@@ -177,3 +177,4 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 - 2026-12-31: Added GCash, Maya, BPI, Metrobank and UnionBank next to BDO. New `src/accounts.js`; renamed `bdo-parser.js` → `bank-parser.js`, `BdoImport.jsx` → `BankImport.jsx`, `tests/bdo.test.js` → `tests/bank.test.js`. Browser storage went from one `anchor` to `anchors` and `moves`; an old BDO check is carried over. No migration, no new package. Checks: `npm test` 83/83, `test:db` 12/12, build passes, `test:ui` pass, `test:warranty-ui` 13/13, `test:notes-ui` 15/15; Accounts page screenshots reviewed at 375 and 1440.
 - 2026-12-31: Added “Can I afford…?”, the utang list and the weekly recap; split the build. New: `src/afford.js`, `src/debts.js`, `AffordAnswer.jsx`, `DebtPanel.jsx`, `WeeklyRecap.jsx`, `PageGuard.jsx`, `tests/afford.test.js`, `tests/debts.test.js`. No migration, no new package, no live data touched. Checks: see the Tests row; the built app opens to the sign-in page in headless Edge; screenshots reviewed at 375 and 1440. Then ran `npm audit fix` (Vite 7.3.8, semver 6.3.2; lockfile only) and reran every check with the same results.
 - 2026-12-31: Owner correction: the feature is for every bank, not BDO. Replaced the fixed `DEFAULT_ACCOUNT = 'BDO'` with a main account the user picks (`src/MainAccount.jsx`, `main` in `src/note-store.js`), added 11 banks and "Other bank" to `src/accounts.js`, and made the wording name no single bank. Renamed the branch to `feature/quick-notes`; older commit titles still say BDO because history wasn't rewritten. No migration, no new package, no live data touched. Checks: see the Tests row; screenshots reviewed at 375 and 1440.
+- 2026-12-31: Owner said "merge". Fast-forwarded `feature/quick-notes` into `main`. Checks on `main`: `npm test` 105/105, build passes.
