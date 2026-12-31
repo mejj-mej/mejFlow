@@ -1,9 +1,9 @@
 // Balance check: compares the real balance of one account with what mejFlow has recorded, then lets a
 // note explain the difference. All amounts here are integer cents.
-import { accountOf } from './accounts.js';
+import { accountOf, placeOf } from './accounts.js';
 import { cents } from './transactions.js';
 
-const netSince = (items, date, account) => items.filter(x => x.transaction_date >= date && accountOf(x) === account)
+const netSince = (items, date, belongs) => items.filter(x => x.transaction_date >= date && belongs(x))
   .reduce((sum, x) => sum + (x.kind === 'income' ? 1 : -1) * cents(x.amount), 0);
 
 /** Accepts "12,345.60", "₱500" or "0". Returns cents, or null when it isn't an amount. */
@@ -13,11 +13,15 @@ export function readBalance(text) {
 }
 
 /**
- * `counted` remembers what was already recorded that day, so only later changes count.
+ * `counted` remembers what was already recorded that day, so only later changes count. `unnamed` does the same for
+ * what named no account, which matters when this is (or later becomes) the main account.
  * `items` must include your own transfers (`moves`), which change a balance without being spending.
  */
-export const makeAnchor = (balance, items, date, account) => ({ balance, date, counted: netSince(items, date, account) });
-export const expectedBalance = (anchor, items, account) => anchor.balance + netSince(items, anchor.date, account) - anchor.counted;
+export const makeAnchor = (balance, items, date, account) => ({
+  balance, date, counted: netSince(items, date, x => accountOf(x) === account), unnamed: netSince(items, date, x => placeOf(x.payment_method) === ''),
+});
+export const expectedBalance = (anchor, items, account, main) => anchor.balance + netSince(items, anchor.date, x => accountOf(x, main) === account)
+  - anchor.counted - (account === main ? anchor.unnamed ?? 0 : 0);
 
 /**
  * Spreads an unexplained amount over the things named in a note.

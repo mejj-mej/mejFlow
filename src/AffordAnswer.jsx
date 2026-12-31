@@ -21,13 +21,13 @@ function reason(plan) {
 }
 
 /** Answers "can I afford shoes 1500?" from recorded money only. Nothing here is saved. */
-export default function AffordAnswer({ question, items, memory, moves, anchors, people, budgets, busy, onBought, onOpenAccounts }) {
+export default function AffordAnswer({ question, items, memory, moves, main, anchors, people, budgets, busy, onBought, onOpenAccounts }) {
   const drafts = useMemo(() => parseNote(question, { today: today(), memory }).filter(d => !d.debt), [question, memory]);
   const priced = drafts.map(d => ({ ...d, price: d.amount ?? memory.usual(d.label) }));
   const amount = priced.reduce((sum, d) => sum + (d.price ?? 0), 0);
   const ready = priced.length > 0 && priced.every(d => d.price);
   const category = priced[0]?.kind === 'expense' ? priced[0].category : 'Other';
-  const plan = useMemo(() => (ready ? affordPlan({ amount, category, items, moves, anchors, people, budgets, today: today() }) : null), [ready, amount, category, items, moves, anchors, people, budgets]);
+  const plan = useMemo(() => (ready ? affordPlan({ amount, category, items, moves, anchors, people, budgets, main, today: today() }) : null), [ready, amount, category, items, moves, main, anchors, people, budgets]);
   if (!plan) return <p className="afford-ask" role="status">{priced.length ? 'How much is it? Add the price, like “shoes 1500”.' : 'What do you want to buy? Try “shoes 1500”.'}</p>;
 
   const old = plan.checkedOn && daysBetween(plan.checkedOn, today()) > OLD_CHECK;

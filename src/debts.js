@@ -4,7 +4,7 @@
 //   payment null = no money moved ("Ana owes me 200" for a lunch you already recorded).
 //   raw = the bank line it came from, if any.
 import { normalize } from './category-words.js';
-import { accountOf, isTransfer } from './accounts.js';
+import { isTransfer, sameAccount } from './accounts.js';
 import { daysBetween } from './dates.js';
 import { cents } from './transactions.js';
 
@@ -103,7 +103,7 @@ export function couldBePerson(raw, person) {
 export function findLineForDebt({ amount, kind, date, payment, debt }, items, taken = new Set()) {
   if (!amount || payment === NOT_MOVED) return null;
   return items.find(x => x.source === 'import' && !x.notes && !taken.has(x.id) && x.kind === kind && cents(x.amount) === amount
-    && accountOf(x) === accountOf({ payment_method: payment }) && Math.abs(daysBetween(date, x.transaction_date)) <= 3 && couldBePerson(x.merchant || x.description, debt.person)) ?? null;
+    && sameAccount(x.payment_method, payment) && Math.abs(daysBetween(date, x.transaction_date)) <= 3 && couldBePerson(x.merchant || x.description, debt.person)) ?? null;
 }
 
 export function debtTitle({ person, direction, payment, settles }) {

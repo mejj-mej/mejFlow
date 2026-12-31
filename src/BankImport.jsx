@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { expenseCategories, incomeCategories, today } from './transactions.js';
-import { DEFAULT_ACCOUNT, accounts } from './accounts.js';
+import { ANY_ACCOUNT, OTHER_BANK, accounts } from './accounts.js';
 import { MAX_BANK_TEXT, parseBank } from './bank-parser.js';
 import { placeLines, reviewLines, withKind } from './matching.js';
 import { readExplanation } from './NoteQueue.jsx';
@@ -16,7 +16,7 @@ function ReviewRow({ row, busy, memory, update }) {
   const editable = row.include && row.status !== 'linked';
   return <li className={`review-row${row.include ? '' : ' review-off'}`}>
     <label className="review-pick"><input type="checkbox" checked={row.include} disabled={busy} onChange={e => update({ include: e.target.checked })}/><span className="sr-only">Save {name}</span></label>
-    <div className="review-what"><b>{row.description}</b><small>{row.account} · {shortDate(line.date, today())}{line.dateGuessed && ' (no date found)'}</small></div>
+    <div className="review-what"><b>{row.description}</b><small>{row.account === ANY_ACCOUNT ? 'Which account?' : row.account} · {shortDate(line.date, today())}{line.dateGuessed && ' (no date found)'}</small></div>
     <strong className={row.kind === 'income' ? 'positive' : ''}>{row.kind === 'income' ? '+' : '−'}{peso(line.amount)}</strong>
     {editable && <div className="review-edit">
       <input aria-label={`Note for ${name}`} placeholder="Add a note (optional)" maxLength={300} value={row.note} readOnly={busy}
@@ -29,11 +29,11 @@ function ReviewRow({ row, busy, memory, update }) {
   </li>;
 }
 
-export default function BankImport({ initialText, items, notes, moves, memory, busy, onImport }) {
+export default function BankImport({ initialText, items, notes, moves, memory, main, busy, onImport }) {
   const [text, setText] = useState(initialText), [problem, setProblem] = useState('');
   const [result, setResult] = useState(() => (initialText ? read(initialText) : null));
 
-  function review(lines, chosen) { return reviewLines(placeLines(lines, chosen), { items, notes, moves, memory }); }
+  function review(lines, chosen) { return reviewLines(placeLines(lines, chosen, main), { items, notes, moves, memory }); }
   function read(value) {
     const parsed = parseBank(value, { today: today() });
     return { ...parsed, chosen: '', unnamed: parsed.lines.some(line => !line.account), rows: review(parsed.lines, '') };
@@ -42,6 +42,7 @@ export default function BankImport({ initialText, items, notes, moves, memory, b
   function choose(chosen) {
     setResult(old => ({ ...old, chosen, rows: review(old.lines, chosen).map((row, i) => (old.rows[i].touched ? { ...row, note: old.rows[i].note, debt: old.rows[i].debt, kind: old.rows[i].kind, category: old.rows[i].category, picked: old.rows[i].picked, touched: true } : row)) }));
   }
+  useEffect(() => { if (result?.unnamed && !result.chosen) choose(''); }, [main]);
   function show(value) { setText(value); setProblem(''); setResult(value.trim() ? read(value) : null); }
   async function paste() {
     try { show(await navigator.clipboard.readText()); } catch { setProblem('Your browser didn’t allow that. Tap the box and paste there instead.'); }
@@ -57,6 +58,8 @@ export default function BankImport({ initialText, items, notes, moves, memory, b
 
   const rows = result?.rows ?? [];
   const chosen = useMemo(() => rows.filter(r => r.include), [rows]);
+  const needsAccount = Boolean(result?.unnamed) && !result.chosen && main === ANY_ACCOUNT;
+  const mixed = Boolean(result?.unnamed) && result.lines.some(line => line.account);
   const sum = kind => chosen.filter(r => r.kind === kind).reduce((total, r) => total + r.line.amount, 0);
   const update = id => patch => setResult(old => ({ ...old, rows: old.rows.map(r => (r.id === id ? { ...r, ...patch, touched: true } : r)) }));
   // Own transfers are noted for the balances even though they aren't ticked.
@@ -65,7 +68,7 @@ export default function BankImport({ initialText, items, notes, moves, memory, b
 
   return <section className="panel bank-import">
     <h2>Bring in your activity</h2>
-    <p className="muted">Paste alerts or transaction history from {accounts.slice(0, -1).join(', ')} or {accounts.at(-1)}. The amounts, dates and shops are read for you.</p>
+    <p className="muted">Paste alerts or transaction history from any of your banks or e-wallets. The amounts, dates and shops are read for you.</p>
     <div className="bank-paste">
       <label><span className="sr-only">Bank or e-wallet alerts, or transaction history</span><textarea rows={result ? 3 : 6} maxLength={MAX_BANK_TEXT} value={text} readOnly={busy} placeholder={'Paste here, for example:\nYou made a purchase of PHP 185.00 at STARBUCKS on 12/30/2026'} onChange={e => show(e.target.value)}/></label>
       <div className="actions">
@@ -82,13 +85,13 @@ export default function BankImport({ initialText, items, notes, moves, memory, b
     </div>
     {rows.length > 0 && <>
       <div className="bank-account">
-        <label>From<select disabled={busy} value={result.chosen} onChange={e => choose(e.target.value)}><option value="">{result.unnamed ? DEFAULT_ACCOUNT : [...new Set(rows.map(r => r.account))].join(', ')} (detected)</option>{accounts.map(a => <option key={a}>{a}</option>)}</select></label>
-        {result.unnamed && !result.chosen && <p className="notice">Some lines don’t say which account they’re from, so {DEFAULT_ACCOUNT} was used. Change it here if that’s wrong.</p>}
+        <label>{mixed ? 'Lines that don’t name an account are from' : 'From'}<select disabled={busy} value={result.chosen} onChange={e => choose(e.target.value)}><option value="">{needsAccount ? 'Choose an account' : result.unnamed ? `${main} (your main account)` : `${[...new Set(rows.map(r => r.account))].join(', ')} (detected)`}</option>{accounts.map(a => <option key={a}>{a}</option>)}</select></label>
+        {result.unnamed && !result.chosen && <p className="notice">{needsAccount ? 'Some lines don’t say which account they’re from. Choose it before saving.' : `Some lines don’t say which account they’re from, so ${main} was used. Change it here if that’s wrong.`}</p>}
       </div>
       <ul className="review">{rows.map(row => <ReviewRow key={row.id} row={row} busy={busy} memory={memory} update={update(row.id)}/>)}</ul>
       <div className="review-save">
         <p><b>{chosen.length} of {rows.length}</b> selected{sum('expense') > 0 && <> · {peso(sum('expense'))} out</>}{sum('income') > 0 && <> · {peso(sum('income'))} in</>}{transfers.length > 0 && <> · {plural(transfers.length, 'transfer')} noted, not counted</>}</p>
-        <button className="primary" disabled={busy || !(chosen.length + transfers.length)} onClick={save}>{busy ? 'Saving…' : chosen.length || !transfers.length ? `Save ${plural(chosen.length, 'transaction')}` : `Note ${plural(transfers.length, 'transfer')}`}</button>
+        <button className="primary" disabled={busy || needsAccount || !(chosen.length + transfers.length)} onClick={save}>{busy ? 'Saving…' : chosen.length || !transfers.length ? `Save ${plural(chosen.length, 'transaction')}` : `Note ${plural(transfers.length, 'transfer')}`}</button>
       </div>
     </>}
     <details>
@@ -98,6 +101,7 @@ export default function BankImport({ initialText, items, notes, moves, memory, b
         <li><b>Online banking or app:</b> open your account’s transactions, select the rows and copy.</li>
         <li><b>Statement PDF:</b> open it, select all, copy.</li>
       </ul>
+      <p>Recognised by name: {accounts.filter(a => a !== OTHER_BANK).join(', ')}. For any other bank, paste it the same way and choose “{OTHER_BANK}”.</p>
       <p>It’s read in your browser. Card, account and reference numbers are removed, and one-time PINs are skipped. Never paste your password or MPIN.</p>
     </details>
   </section>;

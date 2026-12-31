@@ -4,9 +4,9 @@ import { cents } from './transactions.js';
 import { shopKey, noteWords, isBankWord } from './memory.js';
 import { ownMoneyReason } from './bank-parser.js';
 import { couldBePerson } from './debts.js';
-import { DEFAULT_ACCOUNT, accountOf, couldBeFrom, isTransfer, mentionsAccount } from './accounts.js';
+import { ANY_ACCOUNT, isTransfer, mentionsAccount, placeOf, sameAccount } from './accounts.js';
 
-const accountFor = line => line.account ?? DEFAULT_ACCOUNT;
+const accountFor = line => line.account ?? ANY_ACCOUNT;
 export const isOther = category => category === 'Other' || category === 'Other Income';
 /** A bank line that nobody has explained and the word list could not place. */
 export const needsNote = x => x.source === 'import' && !x.notes && isOther(x.category);
@@ -27,7 +27,7 @@ export function prettyShop(raw) {
 /** How well a note fits a bank line. Below MATCH_SCORE they are left apart. */
 export const MATCH_SCORE = 2;
 export function matchScore(note, line, memory) {
-  if ((note.payment ?? DEFAULT_ACCOUNT) !== accountFor(line)) return -Infinity;
+  if (!sameAccount(note.payment, accountFor(line))) return -Infinity;
   const wait = daysBetween(note.date, line.date);
   if (note.kind !== line.kind || wait < -1 || wait > 5) return -Infinity;
   let score = 2 - Math.abs(wait) * .5;
@@ -54,7 +54,7 @@ export function pairNotes(notes, lines, memory) {
 }
 
 /** A saved bank transaction in the shape matchScore expects. */
-const asLine = x => ({ raw: x.merchant || x.description, amount: cents(x.amount), date: x.transaction_date, kind: x.kind, account: accountOf(x), item: x });
+const asLine = x => ({ raw: x.merchant || x.description, amount: cents(x.amount), date: x.transaction_date, kind: x.kind, account: placeOf(x.payment_method) || ANY_ACCOUNT, item: x });
 
 /**
  * The saved bank line a typed note most likely describes, if any. With an amount, only the same amount
@@ -62,7 +62,7 @@ const asLine = x => ({ raw: x.merchant || x.description, amount: cents(x.amount)
  */
 export function findLineForNote(draft, items, memory, taken = new Set()) {
   const open = items.filter(x => isUnexplained(x) && !taken.has(x.id));
-  if (draft.amount) return open.find(x => x.kind === draft.kind && accountOf(x) === (draft.payment ?? DEFAULT_ACCOUNT) && cents(x.amount) === draft.amount && Math.abs(daysBetween(draft.date, x.transaction_date)) <= 3) ?? null;
+  if (draft.amount) return open.find(x => x.kind === draft.kind && sameAccount(x.payment_method, draft.payment) && cents(x.amount) === draft.amount && Math.abs(daysBetween(draft.date, x.transaction_date)) <= 3) ?? null;
   const lines = open.map(asLine);
   const [line] = pairNotes([draft], lines, memory).keys();
   return line?.item ?? null;
@@ -72,19 +72,26 @@ export function findLineForNote(draft, items, memory, taken = new Set()) {
 export const toMove = line => ({
   transaction_date: line.date, amount: (line.amount / 100).toFixed(2), kind: line.kind, payment_method: accountFor(line), merchant: line.raw,
 });
-export const itemToMove = x => ({ transaction_date: x.transaction_date, amount: (cents(x.amount) / 100).toFixed(2), kind: x.kind, payment_method: accountOf(x), merchant: x.merchant });
+export const itemToMove = x => ({ transaction_date: x.transaction_date, amount: (cents(x.amount) / 100).toFixed(2), kind: x.kind, payment_method: placeOf(x.payment_method), merchant: x.merchant });
 
 /**
  * Two ends of one transfer: the same amount leaves one of your accounts and reaches another within a day.
- * Both texts must sound like a transfer, so a payday and a big purchase are never paired.
+ * Both texts must sound like a transfer, so a payday and a big purchase are never paired, and both accounts must be known.
  */
+const isKnown = account => Boolean(account) && account !== ANY_ACCOUNT;
 function isOtherEnd(a, b) {
-  return a.kind !== b.kind && a.amount === b.amount && a.account && b.account && a.account !== b.account && Math.abs(daysBetween(a.date, b.date)) <= 1
+  return a.kind !== b.kind && a.amount === b.amount && isKnown(a.account) && isKnown(b.account) && a.account !== b.account && Math.abs(daysBetween(a.date, b.date)) <= 1
     && (isTransfer(a.raw) || mentionsAccount(a.raw, b.account)) && (isTransfer(b.raw) || mentionsAccount(b.raw, a.account));
 }
 
-/** Fills in the account for lines that don't name one. `chosen` is the owner's own pick and wins. */
-export const placeLines = (lines, chosen) => lines.map(line => ({ ...line, account: chosen || line.account || DEFAULT_ACCOUNT }));
+/**
+ * Fills in the account for lines that don't name one: the user's own pick, else their main account.
+ * When every line names one, a pick corrects them all.
+ */
+export function placeLines(lines, chosen, main = ANY_ACCOUNT) {
+  const gaps = lines.some(line => !line.account);
+  return lines.map(line => ({ ...line, account: (gaps ? line.account || chosen : chosen || line.account) || main }));
+}
 
 /**
  * Decides what each bank line is before anything is saved.
@@ -95,7 +102,7 @@ export const placeLines = (lines, chosen) => lines.map(line => ({ ...line, accou
 export function reviewLines(lines, { items, notes, memory, moves = [] }) {
   const taken = new Set();
   const claim = test => { const found = items.find(x => !taken.has(x.id) && test(x)); if (found) taken.add(found.id); return found; };
-  const same = (x, line) => x.kind === line.kind && cents(x.amount) === line.amount && couldBeFrom(x, accountFor(line));
+  const same = (x, line) => x.kind === line.kind && cents(x.amount) === line.amount && sameAccount(x.payment_method, accountFor(line));
   const near = (x, line, days) => Math.abs(daysBetween(x.transaction_date, line.date)) <= days;
   const results = new Map();
 

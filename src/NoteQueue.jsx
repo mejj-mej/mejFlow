@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { expenseCategories, incomeCategories, today } from './transactions.js';
 import { parseNote } from './note-parser.js';
-import { DEFAULT_ACCOUNT } from './accounts.js';
+import { ANY_ACCOUNT } from './accounts.js';
 import { isOther, sameShop } from './matching.js';
 import { shortDate } from './dates.js';
 import { money } from './format.js';
@@ -49,7 +49,7 @@ export function WaitingNotes({ notes, busy, onRemove, onOpenBank }) {
   if (!notes.length) return null;
   return <section className="panel waiting">
     <div className="panelhead"><h2>Waiting for an amount</h2>{onOpenBank && <button className="textbutton" disabled={busy} onClick={onOpenBank}>Bring in activity →</button>}</div>
-    <ul>{notes.map(n => <li key={n.id}><div><b>{n.label}</b><small>{n.payment ?? DEFAULT_ACCOUNT} · {n.category} · {shortDate(n.date, today())}</small></div><button className="delete" disabled={busy} aria-label={`Remove note ${n.label}`} onClick={() => onRemove(n.id)}>×</button></li>)}</ul>
-    <p className="muted">Kept in this browser until a line from that account fits.</p>
+    <ul>{notes.map(n => <li key={n.id}><div><b>{n.label}</b><small>{n.payment ?? ANY_ACCOUNT} · {n.category} · {shortDate(n.date, today())}</small></div><button className="delete" disabled={busy} aria-label={`Remove note ${n.label}`} onClick={() => onRemove(n.id)}>×</button></li>)}</ul>
+    <p className="muted">Kept in this browser until a line from your bank or e-wallet fits.</p>
   </section>;
 }

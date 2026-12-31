@@ -1,29 +1,39 @@
 // The banks and e-wallets mejFlow can read, and how to tell which one a message or transaction belongs to.
-export const DEFAULT_ACCOUNT = 'BDO';
+// No bank is special: a note or line that names none belongs to the main account the user picks, if any.
+export const ANY_ACCOUNT = 'Any account';
+/** For a bank that isn't listed. It can be chosen, but never detected in a message. */
+export const OTHER_BANK = 'Other bank';
 const names = {
-  BDO: 'bdo(?: unibank)?', GCash: 'g-?cash', Maya: '(?:pay ?)?maya', BPI: 'bpi|bank of the philippine islands',
-  Metrobank: 'metro ?bank', UnionBank: 'union ?bank(?: of the philippines)?',
+  BDO: 'bdo(?: unibank)?', BPI: 'bpi|bank of the philippine islands', 'China Bank': 'china ?bank', CIMB: 'cimb(?: bank)?',
+  EastWest: 'east ?west ?bank|eastwest', GCash: 'g-?cash', GoTyme: 'go ?tyme(?: bank)?', Landbank: 'land ?bank(?: of the philippines)?',
+  Maya: '(?:pay ?)?maya', Metrobank: 'metro ?bank', PNB: 'pnb|philippine national bank', PSBank: 'ps ?bank', RCBC: 'rcbc',
+  SeaBank: 'sea ?bank|mari ?bank', 'Security Bank': 'security ?bank', Tonik: 'tonik(?: bank)?',
+  UnionBank: 'union ?bank(?: of the philippines)?', [OTHER_BANK]: 'other bank',
 };
 export const accounts = Object.keys(names);
+export const accountWords = account => names[account];
 /** Every account name as one regex fragment, for patterns that need "any bank". */
 export const anyAccount = Object.values(names).join('|');
 
-/** 'BDO', 'GCash'…, 'Credit card', 'Not an account' (cash, other wallets), or '' when it wasn't said. */
-function placeOf(payment) {
+/** An account name, 'Credit card', 'Not an account' (cash, other wallets), or '' when it wasn't said. */
+export function placeOf(payment) {
   const text = payment ?? '';
   if (/credit/i.test(text)) return 'Credit card';
   const name = accounts.find(account => new RegExp(names[account], 'i').test(text));
   return name ?? (/cash|grab ?pay|shopee ?pay|wallet/i.test(text) ? 'Not an account' : '');
 }
 
-/** The account a transaction changes, or null. Unspecified ones count as BDO, the main account. */
-export function accountOf(x) {
-  const place = placeOf(x.payment_method);
-  return place === '' ? DEFAULT_ACCOUNT : accounts.includes(place) ? place : null;
+/** The account a transaction changes, or null. One that names no account changes `main`, once the user has picked it. */
+export function accountOf(x, main = ANY_ACCOUNT) {
+  const place = placeOf(x.payment_method) || main;
+  return accounts.includes(place) ? place : null;
 }
 
-/** True when a saved transaction could be this account's line. One with no account named fits any of them. */
-export const couldBeFrom = (x, account) => ['', account].includes(placeOf(x.payment_method));
+/** True when two payments could be the same account. One that names no account fits any of them, but never cash. */
+export function sameAccount(a, b) {
+  const one = placeOf(a), two = placeOf(b);
+  return one === two || (one === '' && two !== 'Not an account') || (two === '' && one !== 'Not an account');
+}
 
 export const mentionsAccount = (text, account) => new RegExp(`\\b(?:${names[account]})\\b`, 'i').test(text);
 
@@ -36,6 +46,7 @@ export const isTransfer = text => /\b(?:transfer(?:red)?|insta ?pay|pesonet|cash
  */
 export function detectAccount(text, kind = null) {
   const scores = accounts.map(account => {
+    if (account === OTHER_BANK) return 0;
     const name = `\\b(?:${names[account]})\\b`;
     const has = pattern => new RegExp(pattern, 'i').test(text);
     if (!has(name)) return 0;

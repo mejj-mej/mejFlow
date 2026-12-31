@@ -1,15 +1,16 @@
 // Turns a loose note ("oh i spent 150 on coffee, grab home 89 kahapon") into transaction drafts.
 // Pure rules, no AI and no network. Every draft is shown to the user before anything is saved.
 import { normalize } from './category-words.js';
-import { DEFAULT_ACCOUNT, accounts, anyAccount, mentionsAccount } from './accounts.js';
+import { ANY_ACCOUNT, accountWords, accounts, anyAccount, mentionsAccount } from './accounts.js';
 import { NOT_MOVED, debtTitle, kindOf, readDebt } from './debts.js';
 import { addDays, makeDate, monthNames, recentDate, weekday } from './dates.js';
 
 const MAX_ENTRIES = 12;
 
+// "debit card" alone doesn't say which bank, so it is taken out without naming one.
 const payments = [
-  ['Credit card', /credit card|\bcc\b/], ['GCash', /g-?cash/], ['Maya', /pay ?maya|maya/], ['BPI', /bpi/], ['Metrobank', /metro ?bank/], ['UnionBank', /union ?bank/],
-  ['BDO', /bdo|debit card|debit/], ['Bank transfer', /bank transfer|insta ?pay|pesonet/], ['Cash', /cash|barya/],
+  ['Credit card', 'credit card|\\bcc\\b'], ...accounts.map(account => [account, `(?:${accountWords(account)})(?: debit(?: card)?)?`]),
+  [null, 'debit card|debit'], ['Bank transfer', 'bank transfer|insta ?pay|pesonet'], ['Cash', 'cash|barya'],
 ];
 const dayWords = [
   [/\b(?:the day before yesterday|kamakalawa|noong isang araw|the other day)\b/, 2],
@@ -88,7 +89,7 @@ export function takeDate(text, today) {
 
 function takePayment(text) {
   for (const [name, pattern] of payments) {
-    const match = new RegExp(`(?:\\b(?:via|using|thru|through|with|paid (?:in|by|with)|sa|in|by|on)\\s+)?(?:my\\s+)?\\b(?:${pattern.source})\\b`, 'i').exec(text);
+    const match = new RegExp(`(?:\\b(?:via|using|thru|through|with|paid (?:in|by|with)|sa|in|by|on)\\s+)?(?:my\\s+)?\\b(?:${pattern})\\b`, 'i').exec(text);
     if (match) return { payment: name, text: `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}` };
   }
   return { payment: null, text };
@@ -132,9 +133,10 @@ function splitNote(text) {
  * Returns drafts: { label, amount (cents or null), kind, category, from, date, payment, ownMoney, debt }.
  * `debt` is set for utang ({ person, direction, settles, note }), which is neither spending nor income.
  * `people` comes from debtTotals(), so "Ana paid me" is understood when Ana owes you.
+ * `main` is the account to use when the note names none.
  * `memory` comes from buildMemory(); `today` is a YYYY-MM-DD string.
  */
-export function parseNote(input, { today, memory, people = [] }) {
+export function parseNote(input, { today, memory, people = [], main = ANY_ACCOUNT }) {
   let text = String(input ?? '').slice(0, 2000);
   for (const [pattern, name] of numberNames) text = text.replace(pattern, name);
   const pieces = splitNote(text).map(piece => ({ piece, ...takeDate(piece, today) }));
@@ -150,7 +152,7 @@ export function parseNote(input, { today, memory, people = [] }) {
     const debt = found && !found.person && payment ? readDebt(withoutAmount, people) : found;
     if (debt) {
       const { moved, ...rest } = debt;
-      const paid = moved ? (found.person && payment) || DEFAULT_ACCOUNT : NOT_MOVED;
+      const paid = moved ? (found.person && payment) || main : NOT_MOVED;
       return {
         label: debt.person && debtTitle({ ...debt, payment: paid }), amount: amount?.cents ?? null, kind: kindOf(debt.direction), category: '', from: 'none',
         date: date ?? shared ?? today, payment: paid, ownMoney: false, debt: rest,
@@ -162,7 +164,7 @@ export function parseNote(input, { today, memory, people = [] }) {
     const guess = memory.category(label || part, kind);
     return {
       label, amount: amount?.cents ?? null, kind, category: guess.category, from: guess.from,
-      date: date ?? shared ?? today, payment: payment ?? DEFAULT_ACCOUNT, ownMoney: moving,
+      date: date ?? shared ?? today, payment: payment ?? main, ownMoney: moving,
     };
   })).filter(draft => draft.label || draft.amount || draft.debt).slice(0, MAX_ENTRIES);
 }

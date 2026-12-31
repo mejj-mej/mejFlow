@@ -20,9 +20,9 @@ export function readQuestion(text) {
  * verdict: fits · tight · no · unknown (no balance check and no budget to go by).
  * `left` is what remains until `until`, after the purchase, bills due by then and what you owe people.
  */
-export function affordPlan({ amount, category, items, moves, anchors, people, budgets, today }) {
+export function affordPlan({ amount, category, items, moves, anchors, people, budgets, today, main }) {
   const checked = Object.keys(anchors);
-  const balance = checked.length ? checked.reduce((sum, account) => sum + expectedBalance(anchors[account], [...items, ...moves], account), 0) : null;
+  const balance = checked.length ? checked.reduce((sum, account) => sum + expectedBalance(anchors[account], [...items, ...moves], account, main), 0) : null;
   const checkedOn = checked.map(account => anchors[account].date).sort()[0] ?? null;
   const payday = nextPayday(items, today);
   const until = payday ?? addDays(today, DAYS_WITHOUT_PAYDAY);

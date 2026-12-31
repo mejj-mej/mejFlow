@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { looksLikeBankText, parseNote } from '../src/note-parser.js';
 import { buildMemory, frequentNotes, shopKey } from '../src/memory.js';
+import { ANY_ACCOUNT } from '../src/accounts.js';
 
 const today = '2026-12-31'; // a Thursday
 const read = (text, items = []) => parseNote(text, { today, memory: buildMemory(items) });
@@ -37,8 +38,10 @@ test('dates in English and Filipino; one date covers the whole note', () => {
   assert.deepEqual(read('coffee 150, grab 89 kahapon').map(d => d.date), ['2026-12-30', '2026-12-30']);
   assert.equal(parseNote('coffee 100 dec 30', { today: '2027-01-02', memory: buildMemory([]) })[0].date, '2026-12-30');
 });
-test('payment words set the account; BDO is the default', () => {
-  assert.deepEqual(read('lunch 200 cash, netflix 549 cc, load 100 via gcash, grab 90').map(d => [d.label, d.payment]), [['Lunch', 'Cash'], ['Netflix', 'Credit card'], ['Load', 'GCash'], ['Grab', 'BDO']]);
+test('payment words set the account, and no bank is assumed', () => {
+  assert.deepEqual(read('lunch 200 cash, netflix 549 cc, load 100 via gcash, grab 90').map(d => [d.label, d.payment]), [['Lunch', 'Cash'], ['Netflix', 'Credit card'], ['Load', 'GCash'], ['Grab', ANY_ACCOUNT]]);
+  for (const main of ['Maya', 'Landbank', 'BPI']) assert.equal(parseNote('grab 90', { today, memory: buildMemory([]), main })[0].payment, main);
+  assert.deepEqual(read('lunch 200 security bank, bpi debit card meds 90, shoes 900 debit card').map(d => [d.label, d.payment]), [['Lunch', 'Security Bank'], ['Meds', 'BPI'], ['Shoes', ANY_ACCOUNT]]);
   assert.deepEqual(read('milk tea bpi, meds 90 metrobank, book 300 unionbank').map(d => [d.label, d.payment]), [['Milk tea', 'BPI'], ['Meds', 'Metrobank'], ['Book', 'UnionBank']]);
   assert.equal(read('bdo to gcash 500')[0].ownMoney, true);
   assert.equal(read('lunch gcash 120')[0].ownMoney, false);

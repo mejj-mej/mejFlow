@@ -90,6 +90,7 @@ try {
   }
   async function check(name, run) { await run(); checks.push(name); console.log(`PASS ${name}`); }
   const box = '.quicknote textarea';
+  const usDate = () => evaluate(`(()=>{const d=new Date();return [d.getMonth()+1,d.getDate(),d.getFullYear()].map(n=>String(n).padStart(2,'0')).join('/')})()`);
 
   await viewport(1440);
   await send('Page.navigate', { url: 'http://127.0.0.1:5178/' });
@@ -104,12 +105,40 @@ try {
     await click('Save all 2');
     await until(`document.querySelector('.notice')?.textContent.includes('2 transactions saved')`);
     await settled();
-    assert.deepEqual((await latest(2)).map(x => [x.description, x.amount, x.category, x.payment_method]), [['Coffee', '150.00', 'Food & Dining', 'BDO'], ['Grab home', '89.00', 'Transportation', 'Cash']]);
+    assert.deepEqual((await latest(2)).map(x => [x.description, x.amount, x.category, x.payment_method]), [['Coffee', '150.00', 'Food & Dining', null], ['Grab home', '89.00', 'Transportation', 'Cash']]);
     assert.equal(await evaluate(`document.querySelector(${js(box)}).value`), '');
     assert.equal(await evaluate(`__finflowTest.calls.filter(c=>c.table==='transactions'&&c.operation==='insert').length`), 1);
     await click('Undo');
     await settled();
     assert.equal((await rows()).length, before.length);
+  });
+  await check('no bank is assumed until a main account is picked', async () => {
+    await nav('Accounts');
+    await until(`document.querySelector('.main-account select')`); // this page downloads when first opened
+    assert.equal(await evaluate(`document.querySelector('.main-account select').value`), 'Any account');
+    assert.equal(await evaluate(`document.querySelector('.balance-now').disabled`), true);
+    await fill('.bank-paste textarea', `${await usDate()} POS JOLLIBEE 150.00 9,850.00`);
+    assert.ok((await text('.bank-account')).includes('Choose it before saving'));
+    assert.equal(await evaluate(`document.querySelector('.review-save .primary').disabled`), true);
+    await fits('Accounts without a main account');
+    await shot('accounts-new-1440');
+    await viewport(375); await shot('accounts-new-375'); await viewport(1440);
+    await fill('.bank-account select', 'RCBC');
+    assert.equal(await evaluate(`document.querySelector('.review-save .primary').disabled`), false);
+    assert.ok((await text('.review')).includes('RCBC'));
+    await nav('Dashboard');
+    await fill(box, 'taho 35, milk tea');
+    assert.ok((await text('.draft-wait')).includes('your bank or e-wallet activity'));
+    await fits('Main account question');
+    await shot('main-account-1440');
+    await viewport(375); await shot('main-account-375'); await viewport(1440);
+    await fill('.main-account select', 'Landbank');
+    await until(`document.querySelector('.notice')?.textContent.includes('Landbank is now your main account')`);
+    await settled();
+    assert.equal(await evaluate(`!!document.querySelector('.main-account')`), false);
+    assert.equal(await evaluate(`document.querySelector(${js(box)}).value`), 'taho 35, milk tea');
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.draft-chips select[aria-label^="Paid with"]')].map(e=>e.value)`), ['Landbank', 'Landbank']);
+    await fill(box, '');
   });
   await check('Enter saves once and a failed save keeps the note', async () => {
     const before = (await rows()).length;
@@ -142,7 +171,7 @@ try {
     assert.equal(await evaluate(`!!document.querySelector('.draft-own')`), true);
     assert.equal(await evaluate(`document.querySelector('.quicknote-bar .primary').disabled`), true);
   });
-  await check('a note without an amount waits, survives a reload and takes its amount from BDO', async () => {
+  await check('a note without an amount waits, survives a reload and takes its amount from Landbank', async () => {
     await fill(box, 'milk tea');
     await click('Keep note');
     await until(`document.querySelector('.waiting')?.textContent.includes('Milk tea')`);
@@ -168,7 +197,7 @@ try {
     await fill('.bank-paste textarea', `${now} POS GONG CHA BGC 185.00 9,815.00\n${now} POS XYZ TRADING 001 640.00 9,175.00`);
     assert.equal(await evaluate(`document.querySelectorAll('.review-off').length`), 2);
   });
-  await check('typing something BDO already brought in links to it instead of adding it again', async () => {
+  await check('typing something Landbank already brought in links to it instead of adding it again', async () => {
     await nav('Dashboard');
     await fill(box, 'gift 640');
     assert.ok((await text('.draft-link')).includes('Fits XYZ Trading'));
@@ -188,8 +217,8 @@ try {
     await settled();
     assert.deepEqual((await rows()).filter(x => x.merchant.includes('XYZ')).map(x => [x.description, x.category]), [['Lunch at work', 'Food & Dining'], ['Lunch at work', 'Food & Dining']]);
   });
-  await check('text copied from BDO is recognised in the note box', async () => {
-    await fill(box, 'BDO: You made a purchase of PHP 185.00 at STARBUCKS BGC on 01/05/2026 using your card ending in 1234.');
+  await check('text copied from Landbank is recognised in the note box', async () => {
+    await fill(box, 'Landbank: You made a purchase of PHP 185.00 at STARBUCKS BGC on 01/05/2026 using your card ending in 1234.');
     await click('Read it as account activity');
     await until(`document.querySelectorAll('.review-row').length===1`);
     assert.ok(!(await text('.review')).includes('1234'));
@@ -198,7 +227,7 @@ try {
     const count = (await rows()).length;
     await fill('.balance input', '10,000');
     await click('Save this balance');
-    await until(`document.querySelector('.balance')?.textContent.includes('mejFlow expects ₱10,000.00 in BDO')`);
+    await until(`document.querySelector('.balance')?.textContent.includes('mejFlow expects ₱10,000.00 in Landbank')`);
     await settled();
     await fill('.balance input', '9,360');
     assert.ok((await text('.balance-gap')).includes('₱640.00'));
@@ -220,8 +249,8 @@ try {
     await until(`document.querySelector('.balance')?.textContent.includes('mejFlow expects ₱100.00 in GCash')`);
     await settled();
     const count = (await rows()).length;
-    await fill('.bank-paste textarea', `BPI: You made a purchase of PHP 450.00 at JOLLIBEE on ${now} using your card ending in 1234.\nBDO: You transferred PHP 500.00 to GCash account 09171234567 via InstaPay on ${now}.\nYou have received PHP 500.00 of GCash from PEDRO R. on ${now}.\nYou have sent PHP 120.00 of GCash to MARIA S. on ${now}.`);
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.review-row')].map(r=>[r.querySelector('small').textContent.split(' · ')[0],r.classList.contains('review-off')])`), [['BPI', false], ['BDO', true], ['GCash', true], ['GCash', false]]);
+    await fill('.bank-paste textarea', `BPI: You made a purchase of PHP 450.00 at JOLLIBEE on ${now} using your card ending in 1234.\nLandbank: You transferred PHP 500.00 to GCash account 09171234567 via InstaPay on ${now}.\nYou have received PHP 500.00 of GCash from PEDRO R. on ${now}.\nYou have sent PHP 120.00 of GCash to MARIA S. on ${now}.`);
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.review-row')].map(r=>[r.querySelector('small').textContent.split(' · ')[0],r.classList.contains('review-off')])`), [['BPI', false], ['Landbank', true], ['GCash', true], ['GCash', false]]);
     await fits('Accounts');
     await shot('accounts-1440');
     await viewport(375); await shot('accounts-375'); await viewport(1440);
@@ -230,7 +259,7 @@ try {
     await settled();
     assert.deepEqual((await latest(2)).map(x => [x.amount, x.payment_method]), [['450.00', 'BPI'], ['120.00', 'GCash']]);
     assert.equal((await rows()).length, count + 2);
-    // GCash: 100 + 500 in - 120 out. BDO: 9,360 - 500.
+    // GCash: 100 + 500 in - 120 out. Landbank: 9,360 - 500.
     const list = await text('.balance-list');
     assert.ok(list.includes('₱480.00') && list.includes('₱8,860.00') && list.includes('₱9,340.00'), list);
     await click('Undo');
@@ -241,7 +270,7 @@ try {
   await check('a transfer first saved as spending is corrected when its other end arrives', async () => {
     const now = await evaluate(`(()=>{const d=new Date();return [d.getMonth()+1,d.getDate(),d.getFullYear()].map(n=>String(n).padStart(2,'0')).join('/')})()`);
     await fill('.bank-paste textarea', `${now} INSTAPAY TRANSFER 700.00 8,660.00`);
-    assert.ok((await text('.bank-account')).includes('BDO was used'));
+    assert.ok((await text('.bank-account')).includes('Landbank was used'));
     await fill('.bank-account select', 'BPI');
     await click('Save 1 transaction');
     await settled();
@@ -292,10 +321,9 @@ try {
     await pause(80);
     assert.notEqual(await text('.daily-readout'), before);
   });
-  const usDate = () => evaluate(`(()=>{const d=new Date();return [d.getMonth()+1,d.getDate(),d.getFullYear()].map(n=>String(n).padStart(2,'0')).join('/')})()`);
-  const bdoExpected = async () => { await nav('Accounts'); await until(`document.querySelector('.balance-list')`); const list = await text('.balance-list'); return Number(/BDO\s*₱([\d,.]+)/.exec(list)[1].replaceAll(',', '')); };
+  const mainExpected = async () => { await nav('Accounts'); await until(`document.querySelector('.balance-list')`); const list = await text('.balance-list'); return Number(/Landbank\s*₱([\d,.]+)/.exec(list)[1].replaceAll(',', '')); };
   await check('lending changes the balance and the utang list, never spending', async () => {
-    const before = await bdoExpected(), count = (await rows()).length;
+    const before = await mainExpected(), count = (await rows()).length;
     await nav('Dashboard');
     await fill(box, 'lent ana 500 for lunch, ben owes me 80');
     assert.ok((await text('.draft-debt')).includes('Ana will owe you ₱500.00'));
@@ -306,7 +334,7 @@ try {
     await settled();
     assert.equal((await rows()).length, count);
     await fits('Utang list');
-    assert.equal(await bdoExpected(), before - 500);
+    assert.equal(await mainExpected(), before - 500);
     await nav('Dashboard');
     await fill(box, 'ana paid me back 200');
     assert.ok((await text('.draft-debt')).includes('Ana will owe you ₱300.00'));
@@ -323,7 +351,7 @@ try {
     await click('Save', '.debt-settle');
     await until(`document.querySelector('.debts')?.textContent.includes('Settled (1)')`);
     await settled();
-    assert.equal(await bdoExpected(), before);
+    assert.equal(await mainExpected(), before);
     assert.equal((await rows()).length, count);
   });
   await check('utang and its bank line meet, whichever comes first', async () => {

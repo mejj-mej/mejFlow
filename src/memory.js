@@ -8,7 +8,7 @@ const known = { expense: new Set(expenseCategories), income: new Set(incomeCateg
 const fallback = { expense: 'Other', income: 'Other Income' };
 const smallWords = new Set('a an and at for from in my of on the to with w ng sa ang mga si ni na ko and po kay para'.split(' '));
 // Words banks add around the shop name. They say nothing about what was bought.
-const bankWords = new Set('pos purchase purch debit credit card payment pay paid bdo unibank bpi metrobank unionbank instapay pesonet bank online mobile app inc corp corporation co ltd ph phl php phils philippines manila makati quezon city branch ref reference no trace atm transaction trans txn via mastercard visa eps bills transfer sent received'.split(' '));
+const bankWords = new Set('pos purchase purch debit credit card payment pay paid bdo unibank bpi metrobank unionbank landbank chinabank cimb eastwest gotyme pnb psbank rcbc seabank maribank tonik instapay pesonet bank online mobile app inc corp corporation co ltd ph phl php phils philippines manila makati quezon city branch ref reference no trace atm transaction trans txn via mastercard visa eps bills transfer sent received'.split(' '));
 
 export const noteWords = text => normalize(text).split(' ').filter(w => w && !smallWords.has(w) && !/^\d+$/.test(w));
 

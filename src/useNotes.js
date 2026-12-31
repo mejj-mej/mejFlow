@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { addTransactions, removeTransactions, saveTransaction } from './data.js';
 import { makeAnchor } from './balance.js';
-import { accountOf } from './accounts.js';
+import { ANY_ACCOUNT, accountOf } from './accounts.js';
 import { NOT_MOVED, debtMoves, debtTotals } from './debts.js';
 import { explainLine, itemToMove, needsNote, toImport, toMove } from './matching.js';
 import { buildMemory } from './memory.js';
@@ -13,7 +13,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // What an undo needs to put a removed transaction back as it was.
 const withoutOwner = ({ user_id, updated_at, ...row }) => row;
 const toRow = d => ({
-  ...payload({ date: d.date, merchant: d.label, amount: (d.amount / 100).toFixed(2), category: d.category, type: d.kind === 'income' ? 'Income' : 'Expense', note: '', payment: d.payment }),
+  ...payload({ date: d.date, merchant: d.label, amount: (d.amount / 100).toFixed(2), category: d.category, type: d.kind === 'income' ? 'Income' : 'Expense', note: '', payment: d.payment === ANY_ACCOUNT ? '' : d.payment }),
   source: 'manual',
 });
 
@@ -22,7 +22,7 @@ const toDebt = d => ({
   payment: d.payment === NOT_MOVED ? null : d.payment, note: d.debt.note ?? '', ...(d.raw ? { raw: d.raw } : {}),
 });
 /** A bank line that a note says is utang. The bank's own date, amount and direction are used. */
-const lineToDebt = (x, debt) => toDebt({ debt, kind: x.kind, amount: cents(x.amount), date: x.transaction_date, payment: accountOf(x) ?? x.payment_method, raw: x.merchant });
+const lineToDebt = (x, debt) => toDebt({ debt, kind: x.kind, amount: cents(x.amount), date: x.transaction_date, payment: accountOf(x) || x.payment_method || ANY_ACCOUNT, raw: x.merchant });
 
 /** Everything the note box, bank import and balance check can save. `mutate` handles the lock, messages and reload. */
 export default function useNotes({ userId, scope, items, mutate }) {
@@ -132,8 +132,9 @@ export default function useNotes({ userId, scope, items, mutate }) {
   const removeNote = id => mutate(() => apply({ next: { notes: latest.current.notes.filter(n => n.id !== id) } }), 'Note removed.');
   const settleDebt = entry => mutate(() => apply({ next: { debts: [toDebt(entry), ...latest.current.debts] } }), 'Utang list updated.');
   const removeDebt = id => mutate(() => apply({ next: { debts: latest.current.debts.filter(d => d.id !== id) } }), 'Utang entry removed.');
-  const clearDevice = () => mutate(() => apply({ next: emptyStore() }), 'Waiting notes, balance checks, transfers and utang removed from this browser.');
+  const setMain = main => mutate(() => apply({ next: { main } }), main === ANY_ACCOUNT ? 'Main account cleared.' : `${main} is now your main account.`);
+  const clearDevice = () => mutate(() => apply({ next: emptyStore() }), 'Main account, waiting notes, balance checks, transfers and utang removed from this browser.');
 
-  const hasLocal = local.notes.length + local.moves.length + local.debts.length + Object.keys(local.anchors).length > 0;
-  return { ...local, moves, people, hasLocal, memory, queue, saveNote, explain, importLines, saveBalance, removeNote, settleDebt, removeDebt, clearDevice };
+  const hasLocal = local.notes.length + local.moves.length + local.debts.length + Object.keys(local.anchors).length > 0 || local.main !== ANY_ACCOUNT;
+  return { ...local, moves, people, hasLocal, memory, queue, saveNote, explain, importLines, saveBalance, removeNote, settleDebt, removeDebt, setMain, clearDevice };
 }

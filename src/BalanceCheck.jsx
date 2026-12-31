@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { today } from './transactions.js';
-import { DEFAULT_ACCOUNT, accounts } from './accounts.js';
+import { ANY_ACCOUNT, accounts } from './accounts.js';
 import { expectedBalance, readBalance, spreadGap } from './balance.js';
 import { parseNote } from './note-parser.js';
 import { shortDate } from './dates.js';
@@ -17,12 +17,13 @@ function draftsForGap(text, gap, account, memory) {
   return drafts.length ? spreadGap(drafts, Math.abs(gap), gap > 0 ? memory.usual : () => null) : { drafts: [], left: Math.abs(gap) };
 }
 
-export default function BalanceCheck({ items, moves, memory, anchors, busy, onSave }) {
+export default function BalanceCheck({ items, moves, memory, main, anchors, busy, onSave }) {
   const checked = accounts.filter(a => anchors[a]);
-  const [account, setAccount] = useState(checked[0] ?? DEFAULT_ACCOUNT);
+  const [picked, setPicked] = useState('');
+  const account = picked || checked[0] || (main === ANY_ACCOUNT ? '' : main);
   const [typed, setTyped] = useState(''), [note, setNote] = useState('');
   const actual = readBalance(typed);
-  const anchor = anchors[account], expect = name => expectedBalance(anchors[name], [...items, ...moves], name);
+  const anchor = anchors[account], expect = name => expectedBalance(anchors[name], [...items, ...moves], name, main);
   const expected = anchor ? expect(account) : null;
   const gap = anchor && actual !== null ? expected - actual : null;
   const { drafts, left, unclear } = gap ? draftsForGap(note, gap, account, memory) : { drafts: [], left: 0 };
@@ -37,10 +38,10 @@ export default function BalanceCheck({ items, moves, memory, anchors, busy, onSa
     {checked.length > 1 && <ul className="balance-list">{checked.map(a => <li key={a}><span>{a}</span><b>{peso(expect(a))}</b></li>)}<li><span>All together</span><b>{peso(checked.reduce((sum, a) => sum + expect(a), 0))}</b></li></ul>}
     <p className="muted">{anchor
       ? <>mejFlow expects <b>{peso(expected)}</b> in {account}, going by your last check ({shortDate(anchor.date, today())}).</>
-      : `Nothing to paste? Type your ${account} balance now, then again in a few days. mejFlow works out how much you spent in between.`}</p>
+      : `Nothing to paste? ${account ? `Type your ${account} balance` : 'Choose an account and type its balance'} now, then again in a few days. mejFlow works out how much you spent in between.`}</p>
     <form onSubmit={e => { e.preventDefault(); if (busy || actual === null) return; if (!gap) save([]); else if (usable) save(drafts); }}>
-      <label>Account<select disabled={busy} value={account} onChange={e => { setAccount(e.target.value); setTyped(''); setNote(''); }}>{accounts.map(a => <option key={a}>{a}</option>)}</select></label>
-      <label>Your {account} balance now<input className="balance-now" inputMode="decimal" autoComplete="off" placeholder="0.00" value={typed} readOnly={busy} onChange={e => setTyped(e.target.value)}/></label>
+      <label>Account<select disabled={busy} value={account} onChange={e => { setPicked(e.target.value); setTyped(''); setNote(''); }}>{!account && <option value="">Choose an account</option>}{accounts.map(a => <option key={a}>{a}</option>)}</select></label>
+      <label>Your {account} balance now<input className="balance-now" disabled={!account} inputMode="decimal" autoComplete="off" placeholder="0.00" value={typed} readOnly={busy} onChange={e => setTyped(e.target.value)}/></label>
       {typed && actual === null && <p className="notice">Enter a number like 12,345.60.</p>}
       {gap === 0 && <p className="balance-gap"><b>It matches.</b> Everything is accounted for.</p>}
       {Boolean(gap) && <>

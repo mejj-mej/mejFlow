@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { expectedBalance, makeAnchor, readBalance, spreadGap } from '../src/balance.js';
 import { comparedToLastMonth, dailyAllowance, dailySpending, repeatingPayments } from '../src/insights.js';
 import { createNoteStore } from '../src/note-store.js';
-import { accountOf } from '../src/accounts.js';
+import { ANY_ACCOUNT, accountOf } from '../src/accounts.js';
 
 const tx = (date, amount, extra = {}) => ({ transaction_date: date, amount, kind: 'expense', description: 'Coffee', category: 'Food & Dining', payment_method: 'BDO', ...extra });
 const draft = (label, amount = null) => ({ label, amount });
@@ -17,12 +17,21 @@ test('only things that touch the account change the expected balance', () => {
   const anchor = makeAnchor(1000000, before, '2026-12-30', 'BDO');
   assert.equal(expectedBalance(anchor, before, 'BDO'), 1000000);
   const after = [...before, tx('2026-12-31', '185.00'), tx('2026-12-31', '50.00', { payment_method: 'Cash' }), tx('2026-12-31', '500.00', { kind: 'income', payment_method: null }), tx('2026-11-01', '999.00')];
-  assert.equal(expectedBalance(anchor, after, 'BDO'), 1031500);
+  assert.equal(expectedBalance(anchor, after, 'BDO', 'BDO'), 1031500);
   assert.equal(expectedBalance(anchor, [], 'BDO'), 1010000);
-  assert.deepEqual(['GCash', 'PayMaya', 'BPI credit card', 'Cash', 'BDO Unibank', 'Bank transfer', null, 'ShopeePay'].map(payment_method => accountOf({ payment_method })), ['GCash', 'Maya', null, null, 'BDO', 'BDO', 'BDO', null]);
+  assert.deepEqual(['GCash', 'PayMaya', 'BPI credit card', 'Cash', 'BDO Unibank', 'Bank transfer', null, 'ShopeePay'].map(payment_method => accountOf({ payment_method }, 'BPI')), ['GCash', 'Maya', null, null, 'BDO', 'BPI', 'BPI', null]);
+  assert.equal(accountOf({ payment_method: null }), null, 'no bank is assumed');
   const gcash = [...after, tx('2026-12-31', '70.00', { payment_method: 'GCash' })];
   assert.equal(expectedBalance({ balance: 20000, date: '2026-12-31', counted: 0 }, gcash, 'GCash'), 13000);
-  assert.equal(expectedBalance(anchor, gcash, 'BDO'), 1031500);
+  assert.equal(expectedBalance(anchor, gcash, 'BDO', 'BDO'), 1031500);
+});
+test('what names no account follows the main account, even when it is picked or changed later', () => {
+  const noted = date => tx(date, '100.00', { payment_method: null });
+  const before = [noted('2026-12-30')], after = [...before, noted('2026-12-31')];
+  const gcash = makeAnchor(50000, before, '2026-12-30', 'GCash'), maya = makeAnchor(20000, before, '2026-12-30', 'Maya');
+  assert.deepEqual([expectedBalance(gcash, after, 'GCash'), expectedBalance(maya, after, 'Maya')], [50000, 20000]);
+  assert.deepEqual([expectedBalance(gcash, after, 'GCash', 'GCash'), expectedBalance(maya, after, 'Maya', 'GCash')], [40000, 20000]);
+  assert.deepEqual([expectedBalance(gcash, after, 'GCash', 'Maya'), expectedBalance(maya, after, 'Maya', 'Maya')], [50000, 10000]);
 });
 test('one unknown item takes the whole gap', () => {
   assert.deepEqual(spreadGap([draft('Coffee')], 18500, () => null), { drafts: [{ label: 'Coffee', amount: 18500, estimated: true }], left: 0 });
@@ -67,17 +76,19 @@ test('bills repeat after two months, other things after three', () => {
 test('waiting notes are separate per account and survive damaged storage', () => {
   const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
   const note = { id: '1', label: 'Coffee', text: 'coffee', category: 'Food & Dining', date: '2026-12-31', kind: 'expense' };
-  const check = { balance: 5, date: '2026-12-31', counted: 0 }, empty = { notes: [], anchors: {}, moves: [], debts: [] };
+  const check = { balance: 5, date: '2026-12-31', counted: 0 }, empty = { main: ANY_ACCOUNT, notes: [], anchors: {}, moves: [], debts: [] };
   const debt = { id: 'd', person: 'Ana', direction: 'out', amount: 50000, date: '2026-12-31', payment: null, note: '' };
   const move = { transaction_date: '2026-12-31', amount: '500.00', kind: 'expense', payment_method: 'BDO', merchant: 'GCASH CASH IN' };
   const mine = createNoteStore('a', storage);
-  assert.equal(mine.save({ notes: [note], anchors: { GCash: check }, moves: [move], debts: [debt] }), true);
-  assert.deepEqual(mine.load(), { notes: [note], anchors: { GCash: check }, moves: [move], debts: [debt] });
+  assert.equal(mine.save({ main: 'GCash', notes: [note], anchors: { GCash: check }, moves: [move], debts: [debt] }), true);
+  assert.deepEqual(mine.load(), { main: 'GCash', notes: [note], anchors: { GCash: check }, moves: [move], debts: [debt] });
   assert.deepEqual(createNoteStore('b', storage).load(), empty);
   data.set('mejflow:notes:v1:a', '{"notes":[{"id":1}],"anchor":{"balance":"x"},"moves":[{"amount":"-1"}],"debts":[{"id":"x","person":"","amount":1.5}]}');
   assert.deepEqual(mine.load(), empty);
   data.set('mejflow:notes:v1:a', JSON.stringify({ notes: [], anchor: check }));
-  assert.deepEqual(mine.load().anchors, { BDO: check }, 'a check from the BDO-only version is kept');
+  assert.deepEqual([mine.load().anchors, mine.load().main], [{ BDO: check }, 'BDO'], 'a check from the BDO-only version still counts the same way');
+  data.set('mejflow:notes:v1:a', JSON.stringify({ main: 'Not a bank' }));
+  assert.equal(mine.load().main, ANY_ACCOUNT);
   data.set('mejflow:notes:v1:a', 'not json');
   assert.deepEqual(mine.load(), empty);
   assert.equal(createNoteStore('a', { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } }).save(empty), false);

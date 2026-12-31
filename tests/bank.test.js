@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanBankText, parseBank } from '../src/bank-parser.js';
 import { explainLine, findLineForNote, itemToMove, needsNote, placeLines, prettyShop, reviewLines, toImport, toMove } from '../src/matching.js';
-import { detectAccount } from '../src/accounts.js';
+import { ANY_ACCOUNT, accountOf, accounts, detectAccount, sameAccount } from '../src/accounts.js';
 import { buildMemory } from '../src/memory.js';
 import { payload } from '../src/transactions.js';
 
@@ -51,7 +51,7 @@ test('junk, empty and very large input stay harmless', () => {
 });
 
 const memory = buildMemory([]);
-const line = (raw, amount, date = '2026-12-30', kind = 'expense') => ({ raw, amount, date, kind, sure: true, balance: null });
+const line = (raw, amount, date = '2026-12-30', kind = 'expense') => ({ raw, amount, date, kind, sure: true, balance: null, account: 'BDO' });
 const saved = (id, extra) => ({ id, kind: 'expense', transaction_date: '2026-12-30', description: 'Coffee', merchant: 'Coffee', amount: '185.00', category: 'Food & Dining', source: 'manual', payment_method: 'BDO', notes: null, ...extra });
 const note = (id, label, category, date = '2026-12-30') => ({ id, label, text: label.toLowerCase(), category, date, kind: 'expense' });
 const review = (lines, { items = [], notes = [], moves = [] } = {}) => reviewLines(lines, { items, notes, moves, memory: buildMemory(items) });
@@ -95,7 +95,7 @@ test('a typed note finds the saved line it describes', () => {
   const items = [saved('a', { source: 'import', merchant: 'POS SHELL EDSA', category: 'Transportation' }), saved('b', { source: 'import', merchant: 'POS XYZ TRADING', category: 'Other' })];
   assert.equal(findLineForNote(note('n', 'Coffee', 'Food & Dining'), items, memory).id, 'b');
   assert.equal(findLineForNote(note('n', 'Coffee', 'Food & Dining'), items, memory, new Set(['b'])), null);
-  // Typing an amount BDO already brought in links to it; any other amount is a new purchase.
+  // Typing an amount the bank already brought in links to it; any other amount is a new purchase.
   assert.equal(findLineForNote({ ...note('n', 'Load', 'Bills & Utilities'), amount: 18500 }, items, memory).id, 'a');
   assert.equal(findLineForNote({ ...note('n', 'Load', 'Bills & Utilities'), amount: 18600 }, items, memory), null);
 });
@@ -134,8 +134,24 @@ test('several accounts can be pasted together, and a heading names the rows unde
   assert.deepEqual(parse('BPI: You paid PHP 100.00 to MERALCO on 12/30/2026.\nGCash: You paid PHP 50.00 to JOLLIBEE on 12/30/2026.').lines.map(l => l.account), ['BPI', 'GCash']);
   assert.deepEqual(parse('Metrobank Online\n12/30/2026 GCASH 250.00 9,565.00\n12/29/2026 POS SHELL 100.00 9,815.00').lines.map(l => l.account), ['Metrobank', 'Metrobank']);
   assert.deepEqual(parse('12/30/2026 GCASH 250.00 9,565.00').lines.map(l => l.account), [null]);
-  assert.deepEqual(placeLines([{ account: null }, { account: 'Maya' }], '').map(l => l.account), ['BDO', 'Maya']);
-  assert.deepEqual(placeLines([{ account: null }, { account: 'Maya' }], 'BPI').map(l => l.account), ['BPI', 'BPI']);
+  const mixed = [{ account: null }, { account: 'Maya' }], place = (...pick) => placeLines(mixed, ...pick).map(l => l.account);
+  assert.deepEqual(place(''), [ANY_ACCOUNT, 'Maya'], 'no bank is assumed');
+  assert.deepEqual(place('', 'GCash'), ['GCash', 'Maya']);
+  assert.deepEqual(place('BPI', 'GCash'), ['BPI', 'Maya'], 'a pick only fills the gaps');
+  assert.deepEqual(placeLines([mixed[1]], 'BPI').map(l => l.account), ['BPI'], 'with no gaps it corrects the account');
+});
+test('every listed bank is recognised by name, and any other can be chosen', () => {
+  const cases = { Landbank: 'LANDBANK', 'Security Bank': 'Security Bank', RCBC: 'RCBC', PNB: 'PNB', 'China Bank': 'Chinabank', EastWest: 'EastWest Bank', PSBank: 'PSBank', SeaBank: 'MariBank', GoTyme: 'GoTyme Bank', CIMB: 'CIMB Bank', Tonik: 'Tonik' };
+  for (const [account, name] of Object.entries(cases)) assert.equal(parse(`${name}: You made a purchase of PHP 450.00 at JOLLIBEE on 12/30/2026.`).lines[0].account, account, name);
+  for (const account of accounts) assert.equal(accountOf({ payment_method: account }), account, account);
+  assert.equal(detectAccount('Other bank transfer fee'), null);
+});
+test('a note that names no account takes its amount from any bank', () => {
+  for (const account of ['Maya', 'BPI', 'Landbank']) {
+    const [row] = review([from(account, 'POS STARBUCKS', 18500)], { notes: [{ ...note('n1', 'Coffee', 'Food & Dining'), payment: ANY_ACCOUNT }] });
+    assert.deepEqual([row.noteId, row.account], ['n1', account]);
+  }
+  assert.equal(sameAccount(ANY_ACCOUNT, 'Cash'), false);
 });
 const from = (account, ...rest) => ({ ...line(...rest), account });
 test('lines only match notes and transactions from the same account', () => {

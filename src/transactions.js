@@ -1,8 +1,10 @@
 import {categoryFromWords} from './category-words.js';
-import {accounts} from './accounts.js';
+import {ANY_ACCOUNT,accounts} from './accounts.js';
 export const expenseCategories = ['Groceries','Food & Dining','Transportation','Shopping','Bills & Utilities','Rent & Housing','Health','Entertainment','Education','Subscriptions','Personal Care','Other'];
 export const incomeCategories = ['Salary','Freelance','Business Income','Allowance','Commission','Interest','Gifts','Other Income'];
 export const paymentMethods = [...accounts,'Cash','Credit card','Bank transfer','Other'];
+/** What a note can be paid with. "Any account" is only offered until a main account is picked. */
+export const paymentChoices = main => main===ANY_ACCOUNT?[ANY_ACCOUNT,...paymentMethods]:paymentMethods;
 export const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 export const blank = () => ({date:today(),merchant:'',amount:'',category:'Other',type:'Expense',note:'',payment:''});
 export function cents(value) {

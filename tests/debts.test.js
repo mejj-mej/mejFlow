@@ -5,10 +5,11 @@ import { parseNote } from '../src/note-parser.js';
 import { buildMemory } from '../src/memory.js';
 import { expectedBalance, makeAnchor } from '../src/balance.js';
 import { reviewLines } from '../src/matching.js';
+import { ANY_ACCOUNT } from '../src/accounts.js';
 
 const today = '2026-12-31', memory = buildMemory([]);
 const entry = (person, direction, amount, extra = {}) => ({ id: `${person}${direction}${amount}`, person, direction, amount, date: '2026-12-30', payment: 'BDO', note: '', ...extra });
-const parse = (text, debts = []) => parseNote(text, { today, memory, people: debtTotals(debts) });
+const parse = (text, debts = []) => parseNote(text, { today, memory, people: debtTotals(debts), main: 'BDO' });
 const read = (text, debts) => parse(text, debts).map(d => [d.debt?.person, d.kind, d.amount, d.payment, Boolean(d.debt?.settles)]);
 
 test('lending and borrowing are read in English and Filipino', () => {
@@ -54,6 +55,11 @@ test('utang changes the balance only when money moved', () => {
   const anchor = makeAnchor(1000000, [], '2026-12-30', 'BDO');
   const moves = debtMoves([entry('Ana', 'out', 50000), entry('Ben', 'in', 20000), entry('Cy', 'out', 70000, { payment: null }), entry('Dan', 'out', 10000, { payment: 'GCash' })]);
   assert.equal(expectedBalance(anchor, moves, 'BDO'), 970000);
+  // With no main account picked, money still moved. It just isn't known from where.
+  const [lent] = parseNote('lent ana 500', { today, memory });
+  assert.equal(lent.payment, ANY_ACCOUNT);
+  const unnamed = debtMoves([entry('Ana', 'out', 50000, { payment: lent.payment })]);
+  assert.deepEqual([expectedBalance(anchor, unnamed, 'BDO'), expectedBalance(anchor, unnamed, 'BDO', 'BDO')], [1000000, 950000]);
 });
 test('the bank line for noted utang is not added as spending', () => {
   const line = (raw, amount, extra = {}) => ({ raw, amount, date: '2026-12-31', kind: 'expense', account: 'BDO', sure: true, ...extra });
