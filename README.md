@@ -34,7 +34,8 @@ Open the local address printed by Vite (usually `http://localhost:5173`). Create
 ## Explore the app
 
 - **Quick notes:** Type "oh I spent 150 on coffee, grab home 89 kahapon" and it becomes two sorted transactions. English and Filipino both work.
-- **Accounts:** Paste alerts or transaction history from BDO, GCash, Maya, BPI, Metrobank or UnionBank. It fills in the amounts, pairs them with your notes, skips anything already saved, and doesn't count transfers between your own accounts.
+- **Accounts:** Paste alerts or transaction history from any of your banks or e-wallets. 17 Philippine ones are recognised by name (BDO, BPI, GCash, Maya and more), and "Other bank" covers the rest. It fills in the amounts, pairs them with your notes, skips anything already saved, and doesn't count transfers between your own accounts.
+- **Main account:** Pick the account you use most, and notes that don't name one belong to it. No bank is assumed until you choose.
 - **Balance check:** Type an account's balance now and then. mejFlow finds what isn't recorded yet, and one note explains it.
 - **Can I afford…?** Type "can I afford shoes 1500". It takes your balance, takes off the bills due before payday and what you owe, and shows the sum.
 - **Utang:** Type "lent Ana 500" or "ana paid me back". It keeps a list per person and never counts it as spending.

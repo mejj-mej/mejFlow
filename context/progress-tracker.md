@@ -8,11 +8,11 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 
 | Item | State (2026-12-31) |
 |---|---|
-| Local branch | `feature/bdo-quick-notes`, created from `origin/main` @ `9da63c1`. BDO version and the other-banks work both pushed 2026-12-31. Can I afford, utang, weekly recap and the split build were committed there the same day. **Not merged.** |
+| Local branch | `feature/quick-notes` (renamed here and on GitHub from `feature/bdo-quick-notes`, 2026-12-31), created from `origin/main` @ `9da63c1`. Quick notes, account activity for any bank, Can I afford, utang, weekly recap and the split build are all on it. **Not merged.** |
 | Pull requests | #1, #2 and #3 are merged into `origin/main` (checked 2026-12-31). The old branches `style/auth-email-placeholder` and `style/background-gradient` can be deleted. |
 | Remote | `origin` = github.com/mejj-mej/finflow, now renamed to github.com/mejj-mej/mejFlow (GitHub redirects the old address) |
 | Supabase | Project `syvvocztwlvdiyzgwtxq` **ACTIVE_HEALTHY** (checked 2026-12-06). Free plan: it may pause again after inactivity. |
-| Tests | `npm test` 102/102 · `npm run test:db` 12/12 · `test:ui` pass · `test:warranty-ui` 13/13 · `test:notes-ui` 19/19 · build passes (2026-12-31) · `npm audit` 0 vulnerabilities (2026-12-31) |
+| Tests | `npm test` 105/105 · `npm run test:db` 12/12 · `test:ui` pass · `test:warranty-ui` 13/13 · `test:notes-ui` 20/20 · build passes (2026-12-31) · `npm audit` 0 vulnerabilities (2026-12-31) |
 | Not run | Live authenticated tests (sign-up, two-account CRUD and Storage) |
 
 ## Blockers
@@ -24,15 +24,20 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 
 ## Current work
 
-- [x] **Quick notes and BDO activity** (owner request 2026-12-31: "I don't want to type how much I spend, just a note"). Built and checked with fake data only.
-  - [x] Note box, BDO reader, note matching, "What were these?" questions, balance check, budgets screen, daily chart, repeating payments, undo
+- [x] **Quick notes and account activity** (owner request 2026-12-31: "I don't want to type how much I spend, just a note"). Built and checked with fake data only.
+  - [x] Note box, bank text reader, note matching, "What were these?" questions, balance check, budgets screen, daily chart, repeating payments, undo
   - [x] Payment method dropdown (was planned; old free-text values are kept)
-  - [ ] **Not verified:** real BDO text, a signed-in Supabase account, a real phone
+  - [ ] **Not verified:** real bank text, a signed-in Supabase account, a real phone
 - [x] **Other banks and e-wallets** (owner request 2026-12-31): GCash, Maya, BPI, Metrobank, UnionBank. Checked with invented messages only.
   - [x] BDO page is now **Accounts**; each line shows its account, and the owner can change it
   - [x] A balance check per account; transfers between own accounts are noted, not counted
   - [x] Notes can name an account ("lunch gcash") and wait for its line
   - [ ] **Not verified:** real messages from any of these, a signed-in account, a real phone
+- [x] **Works for any bank** (owner correction 2026-12-31: "it's for all banks, BDO is just an example"). Checked with invented data only.
+  - [x] BDO is no longer the built-in default. The user picks a **main account**; until then nothing is assumed
+  - [x] 11 more recognised by name: China Bank, CIMB, EastWest, GoTyme, Landbank, PNB, PSBank, RCBC, SeaBank/MariBank, Security Bank, Tonik. "Other bank" covers the rest
+  - [x] Branch renamed to `feature/quick-notes`
+  - [ ] **Not verified:** real messages from any bank, a signed-in account, a real phone
 - [x] **Can I afford this, utang and weekly recap** (owner request 2026-12-31: "maximize the build"). Checked with invented data only.
   - [x] "can I afford shoes 1500" in the note box: balance − bills due − what you owe − price, up to the next payday (or 30 days)
   - [x] "lent Ana 500", "ana paid me back", "ben owes me 80": a list per person, never counted as spending or income; meets its bank line in either order
@@ -58,8 +63,8 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 ## Next session: start here
 
 1. **Try it with real bank text.** The reader was built without official samples from any bank or e-wallet. If a line is missed or read wrong, add its shape (with fake names and numbers) to `tests/bank.test.js`, then fix `src/bank-parser.js` (or `src/accounts.js` if the account was wrong).
-2. **Merge** `feature/bdo-quick-notes` into `main`: open the PR on GitHub, or ask Claude to merge it.
-3. Then decide on: a small Supabase table so waiting notes, balance checks, own transfers and the **utang list** (the most important one to keep safe) follow the account to other devices (needs a migration), and forwarding bank alerts from the phone automatically (needs hosting and an Edge Function).
+2. **Merge** `feature/quick-notes` into `main`: open the PR on GitHub, or ask Claude to merge it.
+3. Then decide on: a small Supabase table so the main account, waiting notes, balance checks, own transfers and the **utang list** (the most important one to keep safe) follow the account to other devices (needs a migration), and forwarding bank alerts from the phone automatically (needs hosting and an Edge Function).
 
 ## Planned (owner requests)
 
@@ -171,3 +176,4 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 - 2026-12-31: Added quick notes, BDO activity import, balance check, budgets screen and the new dashboard panels on `feature/bdo-quick-notes`. No migration, no new package, no live data touched. Scan Receipt moved from the menu to a button on Receipts, to make room for BDO. Checks: see the Tests row above; screenshots reviewed at 375 and 1440.
 - 2026-12-31: Added GCash, Maya, BPI, Metrobank and UnionBank next to BDO. New `src/accounts.js`; renamed `bdo-parser.js` → `bank-parser.js`, `BdoImport.jsx` → `BankImport.jsx`, `tests/bdo.test.js` → `tests/bank.test.js`. Browser storage went from one `anchor` to `anchors` and `moves`; an old BDO check is carried over. No migration, no new package. Checks: `npm test` 83/83, `test:db` 12/12, build passes, `test:ui` pass, `test:warranty-ui` 13/13, `test:notes-ui` 15/15; Accounts page screenshots reviewed at 375 and 1440.
 - 2026-12-31: Added “Can I afford…?”, the utang list and the weekly recap; split the build. New: `src/afford.js`, `src/debts.js`, `AffordAnswer.jsx`, `DebtPanel.jsx`, `WeeklyRecap.jsx`, `PageGuard.jsx`, `tests/afford.test.js`, `tests/debts.test.js`. No migration, no new package, no live data touched. Checks: see the Tests row; the built app opens to the sign-in page in headless Edge; screenshots reviewed at 375 and 1440. Then ran `npm audit fix` (Vite 7.3.8, semver 6.3.2; lockfile only) and reran every check with the same results.
+- 2026-12-31: Owner correction: the feature is for every bank, not BDO. Replaced the fixed `DEFAULT_ACCOUNT = 'BDO'` with a main account the user picks (`src/MainAccount.jsx`, `main` in `src/note-store.js`), added 11 banks and "Other bank" to `src/accounts.js`, and made the wording name no single bank. Renamed the branch to `feature/quick-notes`; older commit titles still say BDO because history wasn't rewritten. No migration, no new package, no live data touched. Checks: see the Tests row; screenshots reviewed at 375 and 1440.

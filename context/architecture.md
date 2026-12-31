@@ -36,15 +36,16 @@ index.html → src/main.jsx
 | `src/TransactionForm.jsx`, `src/Icon.jsx` | Shared form; inline SVG icons |
 | `src/note-parser.js` | Pure: a typed note → drafts (label, amount, date, payment, category) |
 | `src/category-words.js`, `src/memory.js` | Pure: keyword list; habits, shops and usual prices learned from saved transactions |
-| `src/accounts.js` | Pure: the supported banks and e-wallets, which one a message or transaction belongs to. **Add a new bank here.** |
+| `src/accounts.js` | Pure: the supported banks and e-wallets, which one a message or transaction belongs to. **Add a new bank here** (one line). No bank is a default: use `ANY_ACCOUNT` when none is known. |
 | `src/bank-parser.js` | Pure: pasted bank text or CSV → lines with their account, with private numbers removed |
 | `src/matching.js` | Pure: pairs notes with bank lines of the same account, finds repeats and both ends of own transfers, builds import rows |
 | `src/balance.js`, `src/insights.js`, `src/dates.js`, `src/format.js` | Pure: balance check, dashboard sums, calendar math, peso formatting |
 | `src/debts.js` | Pure: reads utang notes, totals per person, and which entries changed an account's balance |
 | `src/afford.js` | Pure: "can I afford…" questions and the sum behind the answer |
-| `src/note-store.js` | Waiting notes, last balance check per bank account, own transfers and utang in localStorage, one key per user |
+| `src/note-store.js` | Main account, waiting notes, last balance check per bank account, own transfers and utang in localStorage, one key per user |
 | `src/useNotes.js` | Every save for the features above. Changes run first, then new rows in one insert, then removals; a failure puts earlier steps back |
 | `src/Dashboard.jsx`, `QuickNote.jsx`, `NoteQueue.jsx`, `BankImport.jsx`, `BalanceCheck.jsx`, `Budgets.jsx`, `DailyChart.jsx`, `AffordAnswer.jsx`, `DebtPanel.jsx`, `WeeklyRecap.jsx` | The screens for the above; styles in `src/notes.css`. BankImport, Budgets and Warranties are lazy-loaded (`pages` in main.jsx) |
+| `src/MainAccount.jsx` | The main account picker, used in the note box (until one is picked) and on Accounts |
 | `src/PageGuard.jsx` | Error boundary around the page area, so one failed page doesn't blank the app |
 | `src/password.js` | Sign-up password rule mirroring the Supabase Auth policy (min 10, lower/upper/digit). Keep in sync with the dashboard. |
 | `src/auth-flow.js` | Pure auth helpers: sign-up outcome (session vs check-email), rate-limit detection, plain-language error mapping, resend cooldown (60 s) |
@@ -53,9 +54,15 @@ index.html → src/main.jsx
 
 ## How bank lines are stored
 
-No schema change was needed. An imported line is a `transactions` row with `source = 'import'`, the cleaned bank text in `merchant`, your words in `description`, and your note in `notes`. `notes` empty and category Other means it still needs a note. `payment_method` holds the account (`BDO`, `GCash`…); a transaction without one counts as BDO. Repeats are found by same account, amount, type, bank text and date.
+No schema change was needed. An imported line is a `transactions` row with `source = 'import'`, the cleaned bank text in `merchant`, your words in `description`, and your note in `notes`. `notes` empty and category Other means it still needs a note. `payment_method` holds the account (`BDO`, `GCash`…); a transaction without one counts toward the main account. Repeats are found by same account, amount, type, bank text and date.
 
 Transfers between your own accounts are **not** transactions. Both ends are kept in localStorage as `moves`, only so each account's expected balance stays right. Two lines are one transfer when the same amount leaves one account and reaches another within a day and both texts sound like a transfer. If the first end was already saved as spending or income, saving the second end removes that transaction (the review says so first, and Undo puts it back with the same id).
+
+## The main account
+
+mejFlow works with any bank, so none is built in as the default. The user picks a main account (`main` in localStorage; `ANY_ACCOUNT` until then). It is used for notes that name no account, for pasted lines that name none, and for saved transactions without an account when working out a balance.
+
+Until one is picked: a note without an account is saved with `payment_method` empty and can take its amount from any account's line; pasted lines that name no account can't be saved until the user says where they're from; and unnamed transactions change no balance. A balance check keeps their total in `unnamed`, so picking or changing the main account later still gives the right expected balance. A browser with a BDO check from before this existed keeps BDO as its main account.
 
 ## How utang is stored
 

@@ -29,7 +29,7 @@ Receipt access uses 60-second signed URLs. Signed URLs are temporary bearer acce
 
 mejFlow has no connection to any bank or e-wallet and must never ask for a bank login or MPIN. Pasted text and CSV files are read in the browser. Card, account, phone and reference numbers are removed, and one-time PIN messages are skipped, before a line is shown or saved (`src/bank-parser.js`, covered by `tests/bank.test.js`). The pasted text itself is never stored.
 
-Notes waiting for an amount, the last balance check of each bank account, transfers between your own accounts (date, amount and cleaned bank text), and the utang list (names, amounts, dates and short notes) are kept unencrypted in localStorage, one entry per user. They stay after signing out, so on a shared computer use **Settings → Remove them from this browser**.
+Your main account choice, notes waiting for an amount, the last balance check of each bank account, transfers between your own accounts (date, amount and cleaned bank text), and the utang list (names, amounts, dates and short notes) are kept unencrypted in localStorage, one entry per user. They stay after signing out, so on a shared computer use **Settings → Remove them from this browser**.
 
 ## Password policy and accepted limitation
 

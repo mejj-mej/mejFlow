@@ -13,6 +13,7 @@ Currency is PHP (Philippine pesos, `en-PH` formatting). Development moved from O
 ## Product decisions already made (keep these)
 
 - Every receipt is reviewed by hand before it is saved. **No AI extraction is active.** Category suggestions come from keyword rules and past choices, not AI.
+- mejFlow is for **every bank and e-wallet**, not one in particular (owner, 2026-12-31: "BDO is just an example"). Never name or assume a single bank in features, wording, defaults or branch names.
 - Banks and e-wallets are read only from text the owner pastes. Never ask for a bank login. Card, account and reference numbers and one-time PINs are dropped before anything is shown or saved.
 - Nothing is saved from a note or bank text until the owner sees it and presses Save, and each of those saves can be undone.
 - Moving your own money (cash in, card payment, savings) is not spending, so those lines start unticked. They are still noted in the browser to keep each account's balance right.
@@ -29,7 +30,8 @@ Currency is PHP (Philippine pesos, `en-PH` formatting). Development moved from O
 |---|---|---|
 | Dashboard metrics | Complete in code; live unverified | Budgets are set per category in **Edit budget** (`src/Budgets.jsx`). |
 | Quick notes | Complete in code; live unverified | English and Filipino notes become transactions. Word rules plus your own history, not AI. |
-| Account activity | Complete in code; **not tried with real bank text** | BDO, GCash, Maya, BPI, Metrobank and UnionBank. Reads pasted alerts, copied rows, statement text or CSV. There is no connection to any bank. |
+| Account activity | Complete in code; **not tried with real bank text** | Any bank or e-wallet: 17 recognised by name, "Other bank" for the rest. Reads pasted alerts, copied rows, statement text or CSV. There is no connection to any bank. |
+| Main account | Complete in code; live unverified | The user picks it; used when a note or line names no account. Kept in one browser. |
 | Balance check | Complete in code; live unverified | Finds unrecorded spending from the difference between two balances, separately for each account. |
 | Can I afford…? | Complete in code; live unverified | Asked in the note box. Uses balance checks, monthly bills, utang, payday and budgets. A sum, not financial advice. |
 | Utang list | Complete in code; live unverified | Who owes whom, from notes. Never spending or income. Kept in one browser. |
