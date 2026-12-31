@@ -2,6 +2,7 @@
 // Pure rules, no AI and no network. Every draft is shown to the user before anything is saved.
 import { normalize } from './category-words.js';
 import { DEFAULT_ACCOUNT, accounts, anyAccount, mentionsAccount } from './accounts.js';
+import { NOT_MOVED, debtTitle, kindOf, readDebt } from './debts.js';
 import { addDays, makeDate, monthNames, recentDate, weekday } from './dates.js';
 
 const MAX_ENTRIES = 12;
@@ -128,10 +129,12 @@ function splitNote(text) {
 }
 
 /**
- * Returns drafts: { label, amount (cents or null), kind, category, from, date, payment, ownMoney }.
+ * Returns drafts: { label, amount (cents or null), kind, category, from, date, payment, ownMoney, debt }.
+ * `debt` is set for utang ({ person, direction, settles, note }), which is neither spending nor income.
+ * `people` comes from debtTotals(), so "Ana paid me" is understood when Ana owes you.
  * `memory` comes from buildMemory(); `today` is a YYYY-MM-DD string.
  */
-export function parseNote(input, { today, memory }) {
+export function parseNote(input, { today, memory, people = [] }) {
   let text = String(input ?? '').slice(0, 2000);
   for (const [pattern, name] of numberNames) text = text.replace(pattern, name);
   const pieces = splitNote(text).map(piece => ({ piece, ...takeDate(piece, today) }));
@@ -142,14 +145,26 @@ export function parseNote(input, { today, memory }) {
     const moving = ownMoney.test(part);
     const withoutAmount = amount ? `${part.slice(0, amount.start)} ${part.slice(amount.end)}` : part;
     const { payment, text: remaining } = takePayment(withoutAmount);
+    const found = readDebt(remaining, people);
+    // With nothing left once the account is taken out, the word was a name: "lent maya 500".
+    const debt = found && !found.person && payment ? readDebt(withoutAmount, people) : found;
+    if (debt) {
+      const { moved, ...rest } = debt;
+      const paid = moved ? (found.person && payment) || DEFAULT_ACCOUNT : NOT_MOVED;
+      return {
+        label: debt.person && debtTitle({ ...debt, payment: paid }), amount: amount?.cents ?? null, kind: kindOf(debt.direction), category: '', from: 'none',
+        date: date ?? shared ?? today, payment: paid, ownMoney: false, debt: rest,
+      };
+    }
     const kind = incomeCue.test(part) && !expenseCue.test(part) ? 'income' : 'expense';
-    const label = moving ? sentence(withoutAmount) : tidy(remaining);
+    const repaid = /\bpaid back\b.*/i.exec(remaining);
+    const label = moving ? sentence(withoutAmount) : repaid ? sentence(repaid[0]) : tidy(remaining);
     const guess = memory.category(label || part, kind);
     return {
       label, amount: amount?.cents ?? null, kind, category: guess.category, from: guess.from,
       date: date ?? shared ?? today, payment: payment ?? DEFAULT_ACCOUNT, ownMoney: moving,
     };
-  })).filter(draft => draft.label || draft.amount).slice(0, MAX_ENTRIES);
+  })).filter(draft => draft.label || draft.amount || draft.debt).slice(0, MAX_ENTRIES);
 }
 
 /** True for text that was clearly copied from the bank rather than typed as a note. */

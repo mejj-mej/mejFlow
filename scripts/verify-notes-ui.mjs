@@ -66,6 +66,7 @@ try {
     await pause(90);
   }
   async function fill(selector, value) {
+    await until(`document.querySelector(${js(selector)})`); // some pages download when first opened
     await evaluate(`(()=>{const e=document.querySelector(${js(selector)});if(!e)throw Error('No field: '+${js(selector)});const p={TEXTAREA:HTMLTextAreaElement,SELECT:HTMLSelectElement}[e.tagName]||HTMLInputElement;Object.getOwnPropertyDescriptor(p.prototype,'value').set.call(e,${js(value)});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`);
     await pause(70);
   }
@@ -291,6 +292,100 @@ try {
     await pause(80);
     assert.notEqual(await text('.daily-readout'), before);
   });
+  const usDate = () => evaluate(`(()=>{const d=new Date();return [d.getMonth()+1,d.getDate(),d.getFullYear()].map(n=>String(n).padStart(2,'0')).join('/')})()`);
+  const bdoExpected = async () => { await nav('Accounts'); await until(`document.querySelector('.balance-list')`); const list = await text('.balance-list'); return Number(/BDO\s*₱([\d,.]+)/.exec(list)[1].replaceAll(',', '')); };
+  await check('lending changes the balance and the utang list, never spending', async () => {
+    const before = await bdoExpected(), count = (await rows()).length;
+    await nav('Dashboard');
+    await fill(box, 'lent ana 500 for lunch, ben owes me 80');
+    assert.ok((await text('.draft-debt')).includes('Ana will owe you ₱500.00'));
+    await fits('Utang preview');
+    await shot('utang-preview-1440');
+    await click('Save all 2');
+    await until(`document.querySelector('.debts')?.textContent.includes('₱580.00 to collect')`);
+    await settled();
+    assert.equal((await rows()).length, count);
+    await fits('Utang list');
+    assert.equal(await bdoExpected(), before - 500);
+    await nav('Dashboard');
+    await fill(box, 'ana paid me back 200');
+    assert.ok((await text('.draft-debt')).includes('Ana will owe you ₱300.00'));
+    await click('Save', '.quicknote');
+    await until(`document.querySelector('.debts')?.textContent.includes('₱380.00 to collect')`);
+    await settled();
+    await click('Paid me', '.debts');
+    await fill('.debt-settle input', '301');
+    assert.equal(await evaluate(`document.querySelector('.debt-settle .primary').disabled`), true);
+    await fill('.debt-settle input', '300');
+    await fits('Utang payment');
+    await shot('utang-1440');
+    await viewport(375); await shot('utang-375'); await viewport(1440);
+    await click('Save', '.debt-settle');
+    await until(`document.querySelector('.debts')?.textContent.includes('Settled (1)')`);
+    await settled();
+    assert.equal(await bdoExpected(), before);
+    assert.equal((await rows()).length, count);
+  });
+  await check('utang and its bank line meet, whichever comes first', async () => {
+    const now = await usDate(), count = (await rows()).length;
+    await nav('Dashboard');
+    await fill(box, 'lent carlo 640 gcash');
+    await click('Save', '.quicknote');
+    await until(`document.querySelector('.debts')?.textContent.includes('Carlo')`);
+    await settled();
+    await nav('Accounts');
+    await fill('.bank-paste textarea', `You have sent PHP 640.00 of GCash to CARLO S. on ${now}.\nYou have sent PHP 75.00 of GCash to DINA T. on ${now}.`);
+    assert.ok((await text('.review')).includes('Already in your utang list (Carlo)'));
+    await click('Save 1 transaction');
+    await settled();
+    await nav('Dashboard');
+    assert.ok((await text('.queue')).includes('₱75.00'));
+    await fill('.queue-row input', 'lent dina');
+    assert.ok((await text('.queue-row')).includes('Goes to utang'));
+    await click('Save', '.queue-row');
+    await until(`document.querySelector('.debts')?.textContent.includes('Dina')`);
+    await settled();
+    assert.equal((await rows()).length, count);
+    await click('Undo');
+    await settled();
+    assert.equal((await rows()).length, count + 1);
+    assert.equal(await evaluate(`document.querySelector('.debts').textContent.includes('Dina')`), false);
+    await nav('Accounts');
+    await fill('.bank-paste textarea', `You have sent PHP 55.00 of GCash to EDGAR T. on ${now}.`);
+    await fill('.review-edit input', 'lent edgar');
+    assert.ok((await text('.review')).includes('Goes to your list for Edgar'));
+    await click('Save 1 transaction');
+    await until(`document.querySelector('.notice')?.textContent.includes('1 moved to your utang list')`);
+    await settled();
+    assert.equal((await rows()).length, count + 1);
+  });
+  await check('"can I afford" answers from the balance and saves nothing until it is bought', async () => {
+    const count = (await rows()).length;
+    await nav('Dashboard');
+    await click('Can I afford…?');
+    assert.ok((await text('.afford-ask')).includes('What do you want to buy?'));
+    await fill(box, 'can i afford shoes');
+    assert.ok((await text('.afford-ask')).includes('How much is it?'));
+    await fill(box, 'can i afford shoes 1500?');
+    assert.ok(/fits|tight/.test(await text('.afford-answer')), await text('.afford'));
+    assert.equal(await evaluate(`!!document.querySelector('.quicknote-bar .primary')`), false);
+    await fits('Can I afford');
+    await shot('afford-1440');
+    await viewport(375); await shot('afford-375'); await viewport(1440);
+    await fill(box, 'can i afford a car 900000');
+    assert.ok((await text('.afford')).includes('Not right now.') && (await text('.afford')).includes('short by'));
+    await fill(box, 'can i afford shoes 1500?');
+    await click('I bought it');
+    assert.equal(await evaluate(`document.querySelector(${js(box)}).value`), 'Shoes 1500');
+    assert.equal((await rows()).length, count);
+    await fill(box, '');
+  });
+  await check('the last 7 days are summed up in words', async () => {
+    assert.ok(/Your last 7 days[\s\S]*₱[\s\S]*biggest/i.test(await text('.recap')), await text('.recap'));
+    await fits('Dashboard with recap');
+    await shot('dashboard-full-1440');
+    await viewport(375); await shot('dashboard-full-375'); await viewport(1440);
+  });
   await check('another account never sees these notes', async () => {
     await fill(box, 'milk tea');
     await click('Keep note');
@@ -298,7 +393,7 @@ try {
     await settled();
     await evaluate(`__finflowTest.switchUser('second-user')`);
     await until(`document.querySelector('.metrics') && !document.querySelector('.pagecontent').hidden`);
-    assert.equal(await evaluate(`!!document.querySelector('.waiting')`), false);
+    assert.equal(await evaluate(`!!document.querySelector('.waiting,.debts')`), false);
     await fits('Empty account');
     await shot('dashboard-empty-1440');
   });

@@ -67,13 +67,14 @@ test('bills repeat after two months, other things after three', () => {
 test('waiting notes are separate per account and survive damaged storage', () => {
   const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
   const note = { id: '1', label: 'Coffee', text: 'coffee', category: 'Food & Dining', date: '2026-12-31', kind: 'expense' };
-  const check = { balance: 5, date: '2026-12-31', counted: 0 }, empty = { notes: [], anchors: {}, moves: [] };
+  const check = { balance: 5, date: '2026-12-31', counted: 0 }, empty = { notes: [], anchors: {}, moves: [], debts: [] };
+  const debt = { id: 'd', person: 'Ana', direction: 'out', amount: 50000, date: '2026-12-31', payment: null, note: '' };
   const move = { transaction_date: '2026-12-31', amount: '500.00', kind: 'expense', payment_method: 'BDO', merchant: 'GCASH CASH IN' };
   const mine = createNoteStore('a', storage);
-  assert.equal(mine.save({ notes: [note], anchors: { GCash: check }, moves: [move] }), true);
-  assert.deepEqual(mine.load(), { notes: [note], anchors: { GCash: check }, moves: [move] });
+  assert.equal(mine.save({ notes: [note], anchors: { GCash: check }, moves: [move], debts: [debt] }), true);
+  assert.deepEqual(mine.load(), { notes: [note], anchors: { GCash: check }, moves: [move], debts: [debt] });
   assert.deepEqual(createNoteStore('b', storage).load(), empty);
-  data.set('mejflow:notes:v1:a', '{"notes":[{"id":1}],"anchor":{"balance":"x"},"moves":[{"amount":"-1"}]}');
+  data.set('mejflow:notes:v1:a', '{"notes":[{"id":1}],"anchor":{"balance":"x"},"moves":[{"amount":"-1"}],"debts":[{"id":"x","person":"","amount":1.5}]}');
   assert.deepEqual(mine.load(), empty);
   data.set('mejflow:notes:v1:a', JSON.stringify({ notes: [], anchor: check }));
   assert.deepEqual(mine.load().anchors, { BDO: check }, 'a check from the BDO-only version is kept');

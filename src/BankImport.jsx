@@ -20,10 +20,11 @@ function ReviewRow({ row, busy, memory, update }) {
     <strong className={row.kind === 'income' ? 'positive' : ''}>{row.kind === 'income' ? '+' : '−'}{peso(line.amount)}</strong>
     {editable && <div className="review-edit">
       <input aria-label={`Note for ${name}`} placeholder="Add a note (optional)" maxLength={300} value={row.note} readOnly={busy}
-        onChange={e => { const note = e.target.value; const { label, category } = readExplanation(note, row.kind, memory); update({ note, ...(label && !category.startsWith('Other') && !row.picked ? { category } : {}) }); }}/>
-      <select aria-label={`Category for ${name}`} disabled={busy} value={row.category} onChange={e => update({ category: e.target.value, picked: true })}>{(row.kind === 'income' ? incomeCategories : expenseCategories).map(c => <option key={c}>{c}</option>)}</select>
+        onChange={e => { const note = e.target.value; const { label, category, debt } = readExplanation(note, row.kind, memory); update({ note, debt, ...(label && !category.startsWith('Other') && !row.picked ? { category } : {}) }); }}/>
+      {!row.debt && <select aria-label={`Category for ${name}`} disabled={busy} value={row.category} onChange={e => update({ category: e.target.value, picked: true })}>{(row.kind === 'income' ? incomeCategories : expenseCategories).map(c => <option key={c}>{c}</option>)}</select>}
       {!line.sure && <select aria-label={`Money in or out for ${name}`} disabled={busy} value={row.kind} onChange={e => update(withKind(row, e.target.value, memory))}><option value="expense">Money out</option><option value="income">Money in</option></select>}
     </div>}
+    {row.debt && row.include && <p className="review-reason"><span className="review-tag">Utang</span>Goes to your list for {row.debt.person}, not counted as {row.kind === 'income' ? 'income' : 'spending'}.</p>}
     {(row.reason || !line.sure) && <p className="review-reason">{labels[row.status] && <span className="review-tag">{labels[row.status]}</span>}{row.reason || 'Not sure if this is money in or out. Please check.'}</p>}
   </li>;
 }
@@ -39,7 +40,7 @@ export default function BankImport({ initialText, items, notes, moves, memory, b
   }
   /** Another account can change what is a duplicate, so every line is looked at again. Your own edits stay. */
   function choose(chosen) {
-    setResult(old => ({ ...old, chosen, rows: review(old.lines, chosen).map((row, i) => (old.rows[i].touched ? { ...row, note: old.rows[i].note, kind: old.rows[i].kind, category: old.rows[i].category, picked: old.rows[i].picked, touched: true } : row)) }));
+    setResult(old => ({ ...old, chosen, rows: review(old.lines, chosen).map((row, i) => (old.rows[i].touched ? { ...row, note: old.rows[i].note, debt: old.rows[i].debt, kind: old.rows[i].kind, category: old.rows[i].category, picked: old.rows[i].picked, touched: true } : row)) }));
   }
   function show(value) { setText(value); setProblem(''); setResult(value.trim() ? read(value) : null); }
   async function paste() {

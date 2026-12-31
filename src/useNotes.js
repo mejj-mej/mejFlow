@@ -2,10 +2,11 @@ import { useMemo, useRef, useState } from 'react';
 import { addTransactions, removeTransactions, saveTransaction } from './data.js';
 import { makeAnchor } from './balance.js';
 import { accountOf } from './accounts.js';
+import { NOT_MOVED, debtMoves, debtTotals } from './debts.js';
 import { explainLine, itemToMove, needsNote, toImport, toMove } from './matching.js';
 import { buildMemory } from './memory.js';
 import { browserStorage, createNoteStore, emptyStore } from './note-store.js';
-import { payload, today } from './transactions.js';
+import { cents, payload, today } from './transactions.js';
 
 const MAX_IMPORT = 500;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -16,6 +17,13 @@ const toRow = d => ({
   source: 'manual',
 });
 
+const toDebt = d => ({
+  id: crypto.randomUUID(), person: d.debt.person, direction: d.kind === 'income' ? 'in' : 'out', amount: d.amount, date: d.date,
+  payment: d.payment === NOT_MOVED ? null : d.payment, note: d.debt.note ?? '', ...(d.raw ? { raw: d.raw } : {}),
+});
+/** A bank line that a note says is utang. The bank's own date, amount and direction are used. */
+const lineToDebt = (x, debt) => toDebt({ debt, kind: x.kind, amount: cents(x.amount), date: x.transaction_date, payment: accountOf(x) ?? x.payment_method, raw: x.merchant });
+
 /** Everything the note box, bank import and balance check can save. `mutate` handles the lock, messages and reload. */
 export default function useNotes({ userId, scope, items, mutate }) {
   const store = useMemo(() => createNoteStore(userId, browserStorage), [userId]);
@@ -23,6 +31,9 @@ export default function useNotes({ userId, scope, items, mutate }) {
   const latest = useRef(local);
   const memory = useMemo(() => buildMemory(items), [items]);
   const queue = useMemo(() => items.filter(needsNote), [items]);
+  const people = useMemo(() => debtTotals(local.debts), [local.debts]);
+  // Everything that changed a balance without being spending or income.
+  const moves = useMemo(() => [...local.moves, ...debtMoves(local.debts)], [local]);
 
   function keep(next) {
     if (!store.save(next)) throw new Error('this browser is blocking storage, so notes without an amount can’t be kept.');
@@ -68,28 +79,38 @@ export default function useNotes({ userId, scope, items, mutate }) {
     };
   }
 
-  function saveNote({ entries, links, waiting }) {
+  /** `debts` go to the utang list. One found in the bank activity carries that `line`, which stops being a transaction. */
+  function saveNote({ entries, links, waiting, debts = [] }) {
+    const next = {
+      ...(waiting.length ? { notes: [...waiting.map(d => ({ id: crypto.randomUUID(), text: d.label, label: d.label, category: d.category, kind: d.kind, date: d.date, payment: d.payment })), ...latest.current.notes] } : {}),
+      ...(debts.length ? { debts: [...debts.map(d => (d.line ? lineToDebt(d.line, d.debt) : toDebt(d))), ...latest.current.debts] } : {}),
+    };
     return mutate(() => apply({
+      removals: debts.map(d => d.line).filter(Boolean),
       rows: entries.map(toRow),
       changes: links.map(({ item, draft }) => ({ item, values: explainLine(item, draft, draft.label) })),
-      next: waiting.length ? { notes: [...waiting.map(d => ({ id: crypto.randomUUID(), text: d.label, label: d.label, category: d.category, kind: d.kind, date: d.date, payment: d.payment })), ...latest.current.notes] } : undefined,
-    }), [entries.length && `${plural(entries.length, 'transaction')} saved.`, links.length && `${plural(links.length, 'note')} added to bank activity.`, waiting.length && `${plural(waiting.length, 'note')} waiting for an amount.`].filter(Boolean).join(' '));
+      next: Object.keys(next).length ? next : undefined,
+    }), [entries.length && `${plural(entries.length, 'transaction')} saved.`, links.length && `${plural(links.length, 'note')} added to bank activity.`, debts.length && 'Utang list updated.', waiting.length && `${plural(waiting.length, 'note')} waiting for an amount.`].filter(Boolean).join(' '));
   }
 
-  const explain = (lines, draft, text) => mutate(
+  const explain = (lines, draft, text) => (draft.debt ? mutate(
+    () => apply({ removals: lines, next: { debts: [...lines.map(x => lineToDebt(x, draft.debt)), ...latest.current.debts] } }),
+    `Moved to your utang list (${draft.debt.person}).`,
+  ) : mutate(
     () => apply({ changes: lines.map(item => ({ item, values: explainLine(item, draft, text) })) }),
     `“${draft.label}” added${lines.length > 1 ? ` to ${lines.length} transactions` : ''}. mejFlow will remember this shop.`,
-  );
+  ));
 
   /** `chosen` become transactions. `transfers` are own money: noted here for the balances, never as spending. */
   function importLines({ chosen, transfers }) {
-    const fresh = chosen.filter(r => r.status !== 'linked'), linked = chosen.filter(r => r.status === 'linked');
+    const owed = chosen.filter(r => r.debt), fresh = chosen.filter(r => r.status !== 'linked' && !r.debt), linked = chosen.filter(r => r.status === 'linked' && !r.debt);
     const used = new Set(chosen.map(r => r.noteId).filter(Boolean));
     const removals = transfers.map(r => r.other).filter(Boolean);
     const moves = [...transfers.map(r => toMove(r.line)), ...removals.map(itemToMove)];
     const next = {
       ...(used.size ? { notes: latest.current.notes.filter(n => !used.has(n.id)) } : {}),
       ...(moves.length ? { moves: [...moves, ...latest.current.moves] } : {}),
+      ...(owed.length ? { debts: [...owed.map(r => lineToDebt(toImport(r), r.debt)), ...latest.current.debts] } : {}),
     };
     return mutate(() => {
       if (fresh.length > MAX_IMPORT) throw new Error(`choose ${MAX_IMPORT} transactions or fewer at a time.`);
@@ -98,19 +119,21 @@ export default function useNotes({ userId, scope, items, mutate }) {
         changes: linked.map(r => ({ item: r.item, values: { merchant: r.line.raw, ...(accountOf(r.item) !== r.account ? { payment_method: r.account } : {}) } })),
         next: Object.keys(next).length ? next : undefined,
       });
-    }, [fresh.length && `${plural(fresh.length, 'transaction')} added.`, linked.length && `${linked.length} matched to what you already typed.`, moves.length && `${plural(transfers.length, 'transfer')} between your accounts noted.`].filter(Boolean).join(' '));
+    }, [fresh.length && `${plural(fresh.length, 'transaction')} added.`, linked.length && `${linked.length} matched to what you already typed.`, moves.length && `${plural(transfers.length, 'transfer')} between your accounts noted.`, owed.length && `${owed.length} moved to your utang list.`].filter(Boolean).join(' '));
   }
 
   function saveBalance({ account, balance, entries }) {
     return mutate(() => {
-      const rows = entries.map(toRow);
-      return apply({ rows, next: { anchors: { ...latest.current.anchors, [account]: makeAnchor(balance, [...items, ...latest.current.moves, ...rows], today(), account) } } });
-    }, entries.length ? `${plural(entries.length, 'transaction')} saved. Your ${account} balance matches.` : `${account} balance saved.`);
+      const rows = entries.filter(d => !d.debt).map(toRow), debts = [...entries.filter(d => d.debt).map(toDebt), ...latest.current.debts];
+      return apply({ rows, next: { debts, anchors: { ...latest.current.anchors, [account]: makeAnchor(balance, [...items, ...latest.current.moves, ...debtMoves(debts), ...rows], today(), account) } } });
+    }, entries.length ? `${plural(entries.length, 'item')} saved. Your ${account} balance matches.` : `${account} balance saved.`);
   }
 
   const removeNote = id => mutate(() => apply({ next: { notes: latest.current.notes.filter(n => n.id !== id) } }), 'Note removed.');
-  const clearDevice = () => mutate(() => apply({ next: emptyStore() }), 'Waiting notes, balance checks and transfers removed from this browser.');
+  const settleDebt = entry => mutate(() => apply({ next: { debts: [toDebt(entry), ...latest.current.debts] } }), 'Utang list updated.');
+  const removeDebt = id => mutate(() => apply({ next: { debts: latest.current.debts.filter(d => d.id !== id) } }), 'Utang entry removed.');
+  const clearDevice = () => mutate(() => apply({ next: emptyStore() }), 'Waiting notes, balance checks, transfers and utang removed from this browser.');
 
-  const hasLocal = local.notes.length + local.moves.length + Object.keys(local.anchors).length > 0;
-  return { ...local, hasLocal, memory, queue, saveNote, explain, importLines, saveBalance, removeNote, clearDevice };
+  const hasLocal = local.notes.length + local.moves.length + local.debts.length + Object.keys(local.anchors).length > 0;
+  return { ...local, moves, people, hasLocal, memory, queue, saveNote, explain, importLines, saveBalance, removeNote, settleDebt, removeDebt, clearDevice };
 }

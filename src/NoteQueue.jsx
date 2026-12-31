@@ -12,19 +12,21 @@ const SHOWN = 4;
 export function readExplanation(text, kind, memory) {
   const drafts = parseNote(text, { today: today(), memory });
   const label = drafts.map(d => d.label).filter(Boolean).join(', ');
-  return { label, category: memory.category(label, kind).category };
+  // "lent ana" on a bank line: the amount and direction come from the bank.
+  const debt = drafts.length === 1 && drafts[0].debt?.person ? drafts[0].debt : null;
+  return { label, category: memory.category(label, kind).category, debt };
 }
 
 function QueueRow({ item, twins, memory, busy, onExplain }) {
   const [text, setText] = useState(''), [picked, setPicked] = useState('');
-  const { label, category: guess } = readExplanation(text, item.kind, memory);
+  const { label, category: guess, debt } = readExplanation(text, item.kind, memory);
   const category = picked || (isOther(guess) ? item.category : guess);
   const name = `${item.description}, ${money(item.amount)}`;
-  return <li><form className="queue-row" onSubmit={e => { e.preventDefault(); if (label && !busy) onExplain([item, ...twins], { label, category }, text); }}>
+  return <li><form className="queue-row" onSubmit={e => { e.preventDefault(); if (label && !busy) onExplain([item, ...twins], { label, category, debt }, text); }}>
     <div className="queue-what"><b>{item.description}</b><small>{shortDate(item.transaction_date, today())}{twins.length > 0 && ` · also fills ${twins.length} more from here`}</small></div>
     <strong className={item.kind === 'income' ? 'positive' : ''}>{item.kind === 'income' ? '+' : '−'}{money(item.amount)}</strong>
     <input aria-label={`What was ${name}?`} placeholder={item.kind === 'income' ? 'Where was this from?' : 'What was this?'} maxLength={300} value={text} readOnly={busy} onChange={e => setText(e.target.value)}/>
-    <select aria-label={`Category for ${name}`} disabled={busy} value={category} onChange={e => setPicked(e.target.value)}>{(item.kind === 'income' ? incomeCategories : expenseCategories).map(c => <option key={c}>{c}</option>)}</select>
+    {debt ? <span className="queue-utang">Goes to utang</span> : <select aria-label={`Category for ${name}`} disabled={busy} value={category} onChange={e => setPicked(e.target.value)}>{(item.kind === 'income' ? incomeCategories : expenseCategories).map(c => <option key={c}>{c}</option>)}</select>}
     <button disabled={busy || !label}>Save</button>
   </form></li>;
 }

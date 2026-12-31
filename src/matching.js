@@ -3,6 +3,7 @@ import { daysBetween, shortDate } from './dates.js';
 import { cents } from './transactions.js';
 import { shopKey, noteWords, isBankWord } from './memory.js';
 import { ownMoneyReason } from './bank-parser.js';
+import { couldBePerson } from './debts.js';
 import { DEFAULT_ACCOUNT, accountOf, couldBeFrom, isTransfer, mentionsAccount } from './accounts.js';
 
 const accountFor = line => line.account ?? DEFAULT_ACCOUNT;
@@ -89,7 +90,7 @@ export const placeLines = (lines, chosen) => lines.map(line => ({ ...line, accou
  * Decides what each bank line is before anything is saved.
  * status: new · noted (a waiting note fits) · linked (you already typed it) · duplicate · own (your own money moving)
  * An own line can carry `other`: the saved transaction that turned out to be the other end of the transfer.
- * `moves` are own transfers noted earlier.
+ * `moves` are own transfers noted earlier, and utang that moved money (those carry a `person`).
  */
 export function reviewLines(lines, { items, notes, memory, moves = [] }) {
   const taken = new Set();
@@ -98,15 +99,21 @@ export function reviewLines(lines, { items, notes, memory, moves = [] }) {
   const near = (x, line, days) => Math.abs(daysBetween(x.transaction_date, line.date)) <= days;
   const results = new Map();
 
+  const inUtang = person => `Already in your utang list (${person}).`;
   const noted = [...moves];
   for (const line of lines) {
     const at = noted.findIndex(x => same(x, line) && x.merchant === line.raw && near(x, line, 0));
     if (at < 0) continue;
-    noted.splice(at, 1);
-    results.set(line, { status: 'own', recorded: true, reason: 'You already brought in this transfer.' });
+    const [{ person }] = noted.splice(at, 1);
+    results.set(line, { status: 'own', recorded: true, reason: person ? inUtang(person) : 'You already brought in this transfer.' });
   }
   // Exact repeats next, so a second identical coffee is not mistaken for the first one.
   for (const line of lines) if (!results.has(line) && claim(x => same(x, line) && x.merchant === line.raw && near(x, line, 0))) results.set(line, { status: 'duplicate', reason: 'Already saved.' });
+  // "lent Ana 500", typed before the bank line arrived.
+  for (const line of lines) {
+    const at = results.has(line) ? -1 : noted.findIndex(x => x.person && same(x, line) && near(x, line, 3) && couldBePerson(line.raw, x.person));
+    if (at >= 0) results.set(line, { status: 'own', recorded: true, reason: inUtang(noted.splice(at, 1)[0].person) });
+  }
   for (const line of lines) {
     if (results.has(line)) continue;
     if (claim(x => same(x, line) && x.merchant === line.raw && near(x, line, 3) && x.source !== 'import')) { results.set(line, { status: 'duplicate', reason: 'Already saved.' }); continue; }
@@ -129,7 +136,7 @@ export function reviewLines(lines, { items, notes, memory, moves = [] }) {
       for (const [one, two] of [[line, partner], [partner, line]]) { paired.add(one); results.set(one, { status: 'own', reason: otherEnd(one, accountFor(two)) }); }
       continue;
     }
-    const move = moves.map(asLine).find(other => !paired.has(other.item) && isOtherEnd(here, other));
+    const move = moves.filter(x => !x.person).map(asLine).find(other => !paired.has(other.item) && isOtherEnd(here, other));
     if (move) { paired.add(move.item); paired.add(line); results.set(line, { status: 'own', reason: otherEnd(line, move.account) }); continue; }
     // Saved earlier, before this end showed that it was only a transfer.
     const saved = items.filter(x => isUnexplained(x) && !taken.has(x.id)).map(asLine).find(other => isOtherEnd(here, other));

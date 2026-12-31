@@ -4,6 +4,7 @@ import { comparedToLastMonth, dailyAllowance, repeatingPayments } from './insigh
 import { shortDate } from './dates.js';
 import { money, peso } from './format.js';
 import DailyChart from './DailyChart.jsx';
+import WeeklyRecap from './WeeklyRecap.jsx';
 
 function Metrics({ items, income, expense, budget, month, onBudgets }) {
   const spent = Math.round(expense * 100);
@@ -34,7 +35,7 @@ function CategoryRow({ name, total, expense, limit }) {
   </div>;
 }
 
-export default function Dashboard({ items, visible, budgets, month, children, onBudgets, onViewAll }) {
+export default function Dashboard({ items, visible, budgets, month, children, debts, onBudgets, onViewAll }) {
   const { income, expense, totals } = useMemo(() => summarize(visible), [visible]);
   const upcoming = useMemo(() => repeatingPayments(items, today()).slice(0, 5), [items]);
   const toCents = value => Math.round(Number(value) * 100);
@@ -49,6 +50,7 @@ export default function Dashboard({ items, visible, budgets, month, children, on
         {totals.map(x => <CategoryRow key={x.name} name={x.name} total={toCents(x.total)} expense={toCents(expense)} limit={limits.get(x.name)}/>)}
         {!totals.length && <div className="empty">No expenses recorded for this month.</div>}
       </section>
+      {today().startsWith(month) && <WeeklyRecap items={items}/>}
       <section className="panel"><div className="panelhead"><h2>Recent activity</h2><button className="textbutton" onClick={onViewAll}>View all →</button></div>
         {visible.slice(0, 5).map(x => <div className="activity" key={x.id}><span className="activityicon">{x.kind === 'income' ? '↗' : '↘'}</span><div><b>{x.description}</b><small>{x.category} · {shortDate(x.transaction_date, today())}</small></div><strong className={x.kind === 'income' ? 'positive' : ''}>{x.kind === 'income' ? '+' : '−'}{peso(cents(x.amount))}</strong></div>)}
         {!visible.length && <div className="empty">Your transactions will appear here.</div>}
@@ -56,6 +58,7 @@ export default function Dashboard({ items, visible, budgets, month, children, on
       {upcoming.length > 0 && <section className="panel"><div className="panelhead"><h2>Coming up</h2><span>Payments that repeat monthly</span></div>
         {upcoming.map(x => <div className="activity" key={x.label}><div><b>{x.label}</b><small>{x.category} · around {shortDate(x.next, today())}</small></div><strong>{peso(x.amount)}</strong></div>)}
       </section>}
+      {debts}
     </div>
   </>;
 }

@@ -11,6 +11,9 @@ function draftsForGap(text, gap, account, memory) {
   const kind = gap > 0 ? 'expense' : 'income';
   const drafts = parseNote(text, { today: today(), memory }).filter(d => d.label)
     .map(d => ({ ...d, kind, payment: account, category: memory.category(d.label, kind).category }));
+  // Money lent is never guessed: it needs its own amount when other things are named too.
+  const unclear = drafts.filter(d => d.amount === null).length > 1 && drafts.find(d => d.debt && d.amount === null);
+  if (unclear) return { drafts: [], left: Math.abs(gap), unclear: unclear.debt.person };
   return drafts.length ? spreadGap(drafts, Math.abs(gap), gap > 0 ? memory.usual : () => null) : { drafts: [], left: Math.abs(gap) };
 }
 
@@ -22,7 +25,7 @@ export default function BalanceCheck({ items, moves, memory, anchors, busy, onSa
   const anchor = anchors[account], expect = name => expectedBalance(anchors[name], [...items, ...moves], name);
   const expected = anchor ? expect(account) : null;
   const gap = anchor && actual !== null ? expected - actual : null;
-  const { drafts, left } = gap ? draftsForGap(note, gap, account, memory) : { drafts: [], left: 0 };
+  const { drafts, left, unclear } = gap ? draftsForGap(note, gap, account, memory) : { drafts: [], left: 0 };
   const usable = drafts.length > 0 && drafts.every(d => d.amount) && left >= 0;
 
   async function save(entries) {
@@ -43,7 +46,8 @@ export default function BalanceCheck({ items, moves, memory, anchors, busy, onSa
       {Boolean(gap) && <>
         <p className="balance-gap" role="status"><b>{peso(Math.abs(gap))}</b> {gap > 0 ? `left ${account} and isn’t recorded yet.` : `more than expected is in ${account}.`}</p>
         <label>{gap > 0 ? 'What was it for?' : 'Where was it from?'}<input maxLength={500} placeholder={gap > 0 ? 'coffee, grab, groceries 500' : 'allowance'} value={note} readOnly={busy} onChange={e => setNote(e.target.value)}/></label>
-        {drafts.length > 0 && <ul className="gap-drafts">{drafts.map((d, i) => <li key={i}><div><b>{d.label}</b><small>{d.ownMoney ? 'Own money, not counted as spending' : d.category}{d.estimated && ' · estimated'}</small></div><strong>{d.amount ? peso(d.amount) : 'No amount left'}</strong></li>)}</ul>}
+        {drafts.length > 0 && <ul className="gap-drafts">{drafts.map((d, i) => <li key={i}><div><b>{d.label}</b><small>{d.ownMoney ? 'Own money, not counted as spending' : d.debt ? 'Utang, not counted as spending' : d.category}{d.estimated && ' · estimated'}</small></div><strong>{d.amount ? peso(d.amount) : 'No amount left'}</strong></li>)}</ul>}
+        {unclear && <p className="notice">Add the amount for {unclear}, so the rest can be worked out.</p>}
         {drafts.length > 0 && left > 0 && <p className="muted">{peso(left)} will stay unexplained.</p>}
         {drafts.length > 0 && left < 0 && <p className="notice">That adds up to more than the difference. Lower an amount or remove an item.</p>}
       </>}

@@ -69,3 +69,63 @@ export function repeatingPayments(items, today) {
   }
   return found.sort((a, b) => a.next.localeCompare(b.next));
 }
+
+/** The next regular pay or allowance, worked out from the last two, or null when there is no pattern. */
+export function nextPayday(items, today) {
+  const found = ['Salary', 'Allowance'].map(category => {
+    const [last, before] = [...new Set(items.filter(x => x.kind === 'income' && x.category === category && x.transaction_date <= today).map(x => x.transaction_date))].sort().reverse();
+    if (!before) return null;
+    const gap = daysBetween(before, last);
+    if (gap < 5 || gap > 35 || daysBetween(last, today) > gap * 2) return null;
+    let next = last;
+    while (next <= today) next = gap >= 26 ? monthLater(next) : addDays(next, gap);
+    return next;
+  }).filter(Boolean).sort();
+  return found[0] ?? null;
+}
+
+/** Average spending a day over the last 30 days, without bills, or null with less than a week of records. */
+export function everydaySpending(items, today) {
+  const spending = items.filter(x => x.kind === 'expense' && x.transaction_date <= today);
+  if (!spending.length) return null;
+  const first = spending.reduce((min, x) => (x.transaction_date < min ? x.transaction_date : min), today);
+  const days = Math.min(30, daysBetween(first, today) + 1);
+  if (days < 7) return null;
+  const bills = new Set(repeatingPayments(items, today).map(x => normalize(x.label)));
+  const from = addDays(today, 1 - days);
+  const total = spending.filter(x => x.transaction_date >= from && !fixedCosts.has(x.category) && !bills.has(normalize(x.description))).reduce((sum, x) => sum + cents(x.amount), 0);
+  return Math.round(total / days);
+}
+
+/** The last 7 days next to the 7 before them, or null when both are empty. */
+export function weeklyRecap(items, today) {
+  const from = addDays(today, -6), before = addDays(from, -7);
+  const spending = items.filter(x => x.kind === 'expense' && x.transaction_date <= today);
+  const now = spending.filter(x => x.transaction_date >= from);
+  const earlier = spending.filter(x => x.transaction_date >= before && x.transaction_date < from);
+  if (!now.length && !earlier.length) return null;
+  const sum = list => list.reduce((total, x) => total + cents(x.amount), 0);
+  const group = (list, key) => {
+    const groups = new Map();
+    for (const x of list) {
+      const row = groups.get(key(x)) ?? { name: x.description, category: x.category, total: 0, count: 0 };
+      groups.set(key(x), { ...row, total: row.total + cents(x.amount), count: row.count + 1 });
+    }
+    return [...groups.values()];
+  };
+  const categories = group(now, x => x.category).sort((a, b) => b.total - a.total);
+  const old = new Map(group(earlier, x => x.category).map(x => [x.category, x.total]));
+  // Comparing with a week from before you started using the app would only mislead.
+  const comparable = spending.some(x => x.transaction_date <= before);
+  // "Other" only means it isn't sorted yet, so it says nothing about a habit.
+  const [riser] = comparable && earlier.length ? categories.filter(x => x.category !== 'Other').map(x => ({ category: x.category, by: x.total - (old.get(x.category) ?? 0) })).sort((a, b) => b.by - a.by) : [];
+  const [often] = group(now, x => normalize(x.description)).filter(x => x.count >= 2).sort((a, b) => b.count - a.count || b.total - a.total);
+  const biggest = [...now].sort((a, b) => cents(b.amount) - cents(a.amount))[0];
+  const spentOn = new Set(now.map(x => x.transaction_date));
+  return {
+    from, total: sum(now), count: now.length, change: comparable ? sum(now) - sum(earlier) : null,
+    top: categories[0] ?? null, riser: riser?.by > 0 ? riser : null, often: often ?? null,
+    biggest: biggest ? { name: biggest.description, amount: cents(biggest.amount), date: biggest.transaction_date } : null,
+    quietDays: comparable ? 7 - spentOn.size : 0,
+  };
+}
