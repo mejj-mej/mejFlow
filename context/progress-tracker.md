@@ -8,11 +8,11 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 
 | Item | State (2026-12-31) |
 |---|---|
-| Local branch | `feature/bdo-quick-notes`, created from `origin/main` @ `9da63c1`. BDO version and the other-banks work both pushed 2026-12-31. **Not merged.** |
+| Local branch | `feature/bdo-quick-notes`, created from `origin/main` @ `9da63c1`. BDO version and the other-banks work both pushed 2026-12-31. Can I afford, utang, weekly recap and the split build were committed there the same day. **Not merged.** |
 | Pull requests | #1, #2 and #3 are merged into `origin/main` (checked 2026-12-31). The old branches `style/auth-email-placeholder` and `style/background-gradient` can be deleted. |
 | Remote | `origin` = github.com/mejj-mej/finflow, now renamed to github.com/mejj-mej/mejFlow (GitHub redirects the old address) |
 | Supabase | Project `syvvocztwlvdiyzgwtxq` **ACTIVE_HEALTHY** (checked 2026-12-06). Free plan: it may pause again after inactivity. |
-| Tests | `npm test` 83/83 · `npm run test:db` 12/12 · `test:ui` pass · `test:warranty-ui` 13/13 · `test:notes-ui` 15/15 · build passes (2026-12-31) · `npm audit` 0 vulnerabilities (2026-11-21) |
+| Tests | `npm test` 102/102 · `npm run test:db` 12/12 · `test:ui` pass · `test:warranty-ui` 13/13 · `test:notes-ui` 19/19 · build passes (2026-12-31) · `npm audit` 0 vulnerabilities (2026-12-31) |
 | Not run | Live authenticated tests (sign-up, two-account CRUD and Storage) |
 
 ## Blockers
@@ -20,6 +20,7 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 1. ~~Supabase project paused~~: resolved 2026-11-21 (owner restored it; status ACTIVE_HEALTHY, SQL queries answer).
 2. ~~Local behind origin~~: resolved 2026-11-21 (`git pull --ff-only` → `69cb013`).
 3. ~~Git email check~~: resolved 2026-11-21. The owner confirmed the Git author email is verified on GitHub.
+4. ~~Package warnings~~: resolved 2026-12-31 (Vite 7.3.7 → 7.3.8, semver 6.3.1 → 6.3.2; `npm audit` finds 0).
 
 ## Current work
 
@@ -32,6 +33,12 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
   - [x] A balance check per account; transfers between own accounts are noted, not counted
   - [x] Notes can name an account ("lunch gcash") and wait for its line
   - [ ] **Not verified:** real messages from any of these, a signed-in account, a real phone
+- [x] **Can I afford this, utang and weekly recap** (owner request 2026-12-31: "maximize the build"). Checked with invented data only.
+  - [x] "can I afford shoes 1500" in the note box: balance − bills due − what you owe − price, up to the next payday (or 30 days)
+  - [x] "lent Ana 500", "ana paid me back", "ben owes me 80": a list per person, never counted as spending or income; meets its bank line in either order
+  - [x] "Your last 7 days" on the dashboard
+  - [x] Accounts, Budgets and Warranties download after the dashboard; libraries are separate files; a page that fails shows a message instead of a blank app
+  - [ ] **Not verified:** a signed-in account, a real phone. The utang list stays in one browser until there is a table for it.
 
 - [x] **Password policy (Option B + C docs) — done 2026-11-21, committed as `5d6ec50`, merged into `main` and pushed to `origin/main`.** Owner set Supabase to min 10 chars + lowercase, uppercase and digits.
   - [x] `src/password.js` (single source of the rule) + sign-up validation in `src/main.jsx` (sign-in unchanged at 6)
@@ -52,7 +59,7 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 
 1. **Try it with real bank text.** The reader was built without official samples from any bank or e-wallet. If a line is missed or read wrong, add its shape (with fake names and numbers) to `tests/bank.test.js`, then fix `src/bank-parser.js` (or `src/accounts.js` if the account was wrong).
 2. **Merge** `feature/bdo-quick-notes` into `main`: open the PR on GitHub, or ask Claude to merge it.
-3. Then decide on: a small Supabase table so waiting notes, balance checks and own transfers follow the account to other devices (needs a migration), and forwarding bank alerts from the phone automatically (needs hosting and an Edge Function).
+3. Then decide on: a small Supabase table so waiting notes, balance checks, own transfers and the **utang list** (the most important one to keep safe) follow the account to other devices (needs a migration), and forwarding bank alerts from the phone automatically (needs hosting and an Edge Function).
 
 ## Planned (owner requests)
 
@@ -114,7 +121,7 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 | Low | Hardcoded "CLOUD CONNECTED"; "+ Add transaction" shown on every tab |
 | Low | Design token gaps (see ui-context.md). The "AI" badge was removed with the mejFlow rename (2026-12-06); the footer still says "No AI OCR" |
 | Low | SECURITY.md and the Codex audit name the old repo `mejj-mej/-finflow`; local README is out of date |
-| Info | Warranty receipt filter stays set between visits; single 494 kB JS chunk |
+| Info | Warranty receipt filter stays set between visits; the JS is now split (largest file 228 kB, 2026-12-31) |
 
 ## Roadmap (next steps, in order; each needs approval)
 
@@ -163,3 +170,4 @@ _Last updated: 2026-12-31. Context system created after the Codex → Claude Cod
 - 2026-12-06: Session paused by the owner. The owner said both PRs were merged, but a check showed nothing new in `origin/main` (still `ca16769`) and no PR besides #1 exists, so the pull and branch deletion were **not** done. The working tree was clean at `d79b053` before this tracker update. Added a "Next session: start here" section.
 - 2026-12-31: Added quick notes, BDO activity import, balance check, budgets screen and the new dashboard panels on `feature/bdo-quick-notes`. No migration, no new package, no live data touched. Scan Receipt moved from the menu to a button on Receipts, to make room for BDO. Checks: see the Tests row above; screenshots reviewed at 375 and 1440.
 - 2026-12-31: Added GCash, Maya, BPI, Metrobank and UnionBank next to BDO. New `src/accounts.js`; renamed `bdo-parser.js` → `bank-parser.js`, `BdoImport.jsx` → `BankImport.jsx`, `tests/bdo.test.js` → `tests/bank.test.js`. Browser storage went from one `anchor` to `anchors` and `moves`; an old BDO check is carried over. No migration, no new package. Checks: `npm test` 83/83, `test:db` 12/12, build passes, `test:ui` pass, `test:warranty-ui` 13/13, `test:notes-ui` 15/15; Accounts page screenshots reviewed at 375 and 1440.
+- 2026-12-31: Added “Can I afford…?”, the utang list and the weekly recap; split the build. New: `src/afford.js`, `src/debts.js`, `AffordAnswer.jsx`, `DebtPanel.jsx`, `WeeklyRecap.jsx`, `PageGuard.jsx`, `tests/afford.test.js`, `tests/debts.test.js`. No migration, no new package, no live data touched. Checks: see the Tests row; the built app opens to the sign-in page in headless Edge; screenshots reviewed at 375 and 1440. Then ran `npm audit fix` (Vite 7.3.8, semver 6.3.2; lockfile only) and reran every check with the same results.

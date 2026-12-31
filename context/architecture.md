@@ -16,7 +16,7 @@ index.html → src/main.jsx
     session    → <AccountApp key={scope.id}>  (remounts when the account changes)
         loadAccount() (data.js): paginated reads (500 rows per page) of transactions, receipts, monthly_budgets
         useWarranties() → warranty-data.js: warranties loaded independently
-        useNotes(): memory (learned from history), unexplained bank lines, waiting notes, balance checks, own transfers
+        useNotes(): memory (learned from history), unexplained bank lines, waiting notes, balance checks, own transfers, utang
         Tabs (useState): Dashboard · Transactions · Accounts · Receipts · Warranties · Settings (menu), plus Add Transaction · Scan Receipt · Budgets
 ```
 
@@ -40,9 +40,12 @@ index.html → src/main.jsx
 | `src/bank-parser.js` | Pure: pasted bank text or CSV → lines with their account, with private numbers removed |
 | `src/matching.js` | Pure: pairs notes with bank lines of the same account, finds repeats and both ends of own transfers, builds import rows |
 | `src/balance.js`, `src/insights.js`, `src/dates.js`, `src/format.js` | Pure: balance check, dashboard sums, calendar math, peso formatting |
-| `src/note-store.js` | Waiting notes, last balance check per bank account, and own transfers in localStorage, one key per user |
+| `src/debts.js` | Pure: reads utang notes, totals per person, and which entries changed an account's balance |
+| `src/afford.js` | Pure: "can I afford…" questions and the sum behind the answer |
+| `src/note-store.js` | Waiting notes, last balance check per bank account, own transfers and utang in localStorage, one key per user |
 | `src/useNotes.js` | Every save for the features above. Changes run first, then new rows in one insert, then removals; a failure puts earlier steps back |
-| `src/Dashboard.jsx`, `QuickNote.jsx`, `NoteQueue.jsx`, `BankImport.jsx`, `BalanceCheck.jsx`, `Budgets.jsx`, `DailyChart.jsx` | The screens for the above; styles in `src/notes.css` |
+| `src/Dashboard.jsx`, `QuickNote.jsx`, `NoteQueue.jsx`, `BankImport.jsx`, `BalanceCheck.jsx`, `Budgets.jsx`, `DailyChart.jsx`, `AffordAnswer.jsx`, `DebtPanel.jsx`, `WeeklyRecap.jsx` | The screens for the above; styles in `src/notes.css`. BankImport, Budgets and Warranties are lazy-loaded (`pages` in main.jsx) |
+| `src/PageGuard.jsx` | Error boundary around the page area, so one failed page doesn't blank the app |
 | `src/password.js` | Sign-up password rule mirroring the Supabase Auth policy (min 10, lower/upper/digit). Keep in sync with the dashboard. |
 | `src/auth-flow.js` | Pure auth helpers: sign-up outcome (session vs check-email), rate-limit detection, plain-language error mapping, resend cooldown (60 s) |
 | `scripts/public-env.mjs` | Runs before Vite: allows only the 2 VITE_ variables, rejects secret or JWT shapes |
@@ -53,6 +56,10 @@ index.html → src/main.jsx
 No schema change was needed. An imported line is a `transactions` row with `source = 'import'`, the cleaned bank text in `merchant`, your words in `description`, and your note in `notes`. `notes` empty and category Other means it still needs a note. `payment_method` holds the account (`BDO`, `GCash`…); a transaction without one counts as BDO. Repeats are found by same account, amount, type, bank text and date.
 
 Transfers between your own accounts are **not** transactions. Both ends are kept in localStorage as `moves`, only so each account's expected balance stays right. Two lines are one transfer when the same amount leaves one account and reaches another within a day and both texts sound like a transfer. If the first end was already saved as spending or income, saving the second end removes that transaction (the review says so first, and Undo puts it back with the same id).
+
+## How utang is stored
+
+Utang is **not** a transaction. Each entry is kept in localStorage as `debts`: person, direction (`out` = they owe you more), amount in cents, date, `payment` and an optional `raw` bank line. A person's total is the sum of their entries. An entry with a `payment` moved money, so `debtMoves()` adds it to that account's expected balance; `payment: null` ("Ana owes me 200") moved nothing. A repayment is only recognised for someone already on the list, in the right direction, so "office paid me back 300" stays income. When a bank line turns out to be utang, its transaction is removed and the entry keeps the bank text, so pasting it again is recognised.
 
 ## Database (Supabase project ref `syvvocztwlvdiyzgwtxq`, ap-southeast-1, Postgres 17)
 

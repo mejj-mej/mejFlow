@@ -36,6 +36,9 @@ Open the local address printed by Vite (usually `http://localhost:5173`). Create
 - **Quick notes:** Type "oh I spent 150 on coffee, grab home 89 kahapon" and it becomes two sorted transactions. English and Filipino both work.
 - **Accounts:** Paste alerts or transaction history from BDO, GCash, Maya, BPI, Metrobank or UnionBank. It fills in the amounts, pairs them with your notes, skips anything already saved, and doesn't count transfers between your own accounts.
 - **Balance check:** Type an account's balance now and then. mejFlow finds what isn't recorded yet, and one note explains it.
+- **Can I afford…?** Type "can I afford shoes 1500". It takes your balance, takes off the bills due before payday and what you owe, and shows the sum.
+- **Utang:** Type "lent Ana 500" or "ana paid me back". It keeps a list per person and never counts it as spending.
+- **Last 7 days:** A short recap in plain words on the dashboard.
 - **Dashboard:** View monthly income, spending, net cash flow, daily spending, budgets, and bills that repeat.
 - **Transactions:** Add, edit, filter, and export finance records.
 - **Receipts:** Attach and privately access proof-of-purchase documents; receipt information is reviewed manually, not extracted by AI.

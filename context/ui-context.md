@@ -70,6 +70,8 @@ Page background (`body::before`, changed 2026-12-06 by owner request): a soft **
 - **Auth placeholders** (`.authbox input::placeholder`, phase2.css): the email field shows "Enter your email address" in `--text-placeholder` at 60% (lighter than elsewhere, by owner request). Acceptable because the visible "Email" label stays. Other placeholders in the app use the full `--text-placeholder`.
 
 - **Quick note** (`.quicknote`, notes.css): the main action on the dashboard, so it comes first and has the largest input. Drafts appear under it while typing: name, choices and amount on one line from 1024px, stacked below that.
+- **Can I afford** (`.afford`): the answer is a short sentence first, the reason second, then the sum. Colour (positive or danger) only repeats what the words say. The Save button is hidden while a question is typed, because nothing is saved.
+- **Utang** (`.debts`) and **last 7 days** (`.recap`): plain rows and sentences in the normal panel, no new colours or charts.
 - **Daily chart** (`.daily`): one colour, today in Violet. The line above the chart shows the active day, for mouse, touch and arrow keys, so there is no floating tooltip.
 - **Category bars** always show the share of all spending, in one colour. Budgets are written under the bar, never as a second scale.
 - **Menu:** six items at most, so each stays 44px wide on a 320px phone. Scan Receipt opens from Receipts and Budgets from the budget card.

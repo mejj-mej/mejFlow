@@ -30,11 +30,11 @@ Each schema change gets a file in `supabase/migrations/` (timestamped). It must 
 
 | Command | What it covers |
 |---|---|
-| `npm test` | node:test unit tests in `tests/` (78 passing on 2026-12-31) |
+| `npm test` | node:test unit tests in `tests/` (102 passing on 2026-12-31) |
 | `npm run test:db` | Isolated PGlite SQL and RLS checks (12 passing). Needs `.ui-verification/warranty-db` installed. |
 | `npm run test:ui`, `npm run test:warranty-ui`, `npm run test:notes-ui` | Edge headless with a fake Supabase. Needs `npm run dev -- --port 5178`. Writes to `../.ui-verification`. | Note: stopping the background `npm run dev` task can leave the Vite process listening on 5178; check `Get-NetTCPConnection -LocalPort 5178` and stop it afterwards.
 | `npm run build` | Production bundle (passing) |
-| `npm audit` | 0 vulnerabilities |
+| `npm audit` | 0 vulnerabilities (2026-12-31) |
 
 Add tests alongside new logic: pure functions → `tests/`; data services → inject a fake client (see `tests/warranty-data.test.js`).
 
